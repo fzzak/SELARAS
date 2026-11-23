@@ -12,6 +12,7 @@ const VARS = {
   oxygen_umol_kg:    {label: 'Dissolved oxygen', short: 'O₂',   unit: 'µmol/kg', slot: 'chemistry', hue: '#9085e9', dec: 0, plausible: [0, 500]},
   chlorophyll_mg_m3: {label: 'Chlorophyll',      short: 'Chl',  unit: 'mg/m³',   slot: 'chemistry', hue: '#0ca30c', dec: 2, plausible: [0, 100]},
   turbidity_ntu:     {label: 'Turbidity',        short: 'Turb', unit: 'NTU',     slot: 'chemistry', hue: '#c98500', dec: 2, plausible: [0, 1000]},
+  transmission_pct:  {label: 'Beam transmission', short: 'Tr',  unit: '%',       slot: 'chemistry', hue: '#8a8a8a', dec: 1, plausible: [0, 100]},
 };
 const VAR_KEYS = Object.keys(VARS);
 
@@ -20,8 +21,8 @@ const SLOTS = [
    what: 'Elevation grid. Slope and local relief are computed from it.'},
   {id: 'physics',   n: 2, name: 'Water-column physics',   domain: 'Physical',   files: ['profiles.csv'], vars: ['temperature_c', 'salinity_psu'],
    what: 'Temperature and salinity by depth. Mixed layer and thermocline are computed.'},
-  {id: 'chemistry', n: 3, name: 'Water-column chemistry', domain: 'Chemical',   files: ['profiles.csv'], vars: ['oxygen_umol_kg', 'chlorophyll_mg_m3', 'turbidity_ntu'],
-   what: 'Oxygen, chlorophyll and turbidity by depth.'},
+  {id: 'chemistry', n: 3, name: 'Water-column chemistry', domain: 'Chemical',   files: ['profiles.csv'], vars: ['oxygen_umol_kg', 'chlorophyll_mg_m3', 'turbidity_ntu', 'transmission_pct'],
+   what: 'Oxygen, chlorophyll, turbidity and beam transmission by depth.'},
   {id: 'currents',  n: 4, name: 'Currents',               domain: 'Physical',   files: ['currents.csv'],
    what: 'Eastward and northward velocity by depth.'},
   {id: 'biology',   n: 5, name: 'Biology',                domain: 'Biological', files: ['biology.csv'],
@@ -80,6 +81,7 @@ const FILES = [
      {n: 'oxygen_umol_kg', t: 'num', unit: 'µmol/kg', d: 'Slot 3. Dissolved oxygen.', alias: ['oxygen', 'doxy']},
      {n: 'chlorophyll_mg_m3', t: 'num', unit: 'mg/m³', d: 'Slot 3. Chlorophyll from fluorescence.', alias: ['chlorophyll', 'chla', 'chl', 'fluorescence']},
      {n: 'turbidity_ntu', t: 'num', unit: 'NTU', d: 'Slot 3. Turbidity.', alias: ['turbidity']},
+     {n: 'transmission_pct', t: 'num', unit: '%', d: 'Slot 3. Beam transmission (e.g. WET Labs C-Star).', alias: ['transmission', 'transmissivity', 'beam_transmission']},
      {n: 'flag', t: 'text', d: 'measured, extended or modelled. Blank counts as measured.'},
    ]},
   {name: 'currents.csv', required: false, slot: 'currents', kind: 'table',
@@ -199,6 +201,57 @@ function readTable(text, spec, msgs) {
   return out;
 }
 
+/* ---------- Sea-Bird .cnv (SBE Data Processing output) ----------------------------- */
+// Oxygen solubility, Garcia & Gordon (1992), Benson & Krause fit, umol/kg. Used to turn % saturation into umol/kg.
+function o2sol(T, S) {
+  const Ts = Math.log((298.15 - T) / (273.15 + T));
+  return Math.exp(5.80871 + 3.20291 * Ts + 4.17887 * Ts ** 2 + 5.10006 * Ts ** 3 - 9.86643e-2 * Ts ** 4 + 3.80369 * Ts ** 5
+    + S * (-7.01577e-3 - 7.70028e-3 * Ts - 1.13864e-2 * Ts ** 2 - 9.51519e-3 * Ts ** 3) - 2.75915e-7 * S * S);
+}
+function p2z(p, lat) { const x = Math.sin(lat * Math.PI / 180) ** 2; return (1 - (5.92 + 5.25 * x) * 1e-3) * p - 2.21e-6 * p * p; }   // Saunders 1981
+function parseCNV(text, fileName, msgs) {
+  const lines = text.split(/\r?\n/), names = [], hdr = {}; let bad = -9.99e-29, i = 0, lat = NaN, lon = NaN, time = NaN, station = '';
+  const dm = (s, hemi) => { const m = /(-?\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)\s*([NSEW])?/i.exec(s); if (!m) return NaN; let v = Math.abs(+m[1]) + +m[2] / 60; const h = (m[3] || hemi || '').toUpperCase(); if (h === 'S' || h === 'W' || +m[1] < 0) v = -v; return v; };
+  for (; i < lines.length; i++) {
+    const L = lines[i];
+    if (/^\*END\*/.test(L)) { i++; break; }
+    let m;
+    if ((m = /^#\s*name\s+(\d+)\s*=\s*([^:]+):\s*(.*)$/.exec(L))) names[+m[1]] = {code: m[2].trim(), desc: m[3].trim()};
+    else if ((m = /^#\s*bad_flag\s*=\s*(\S+)/.exec(L))) bad = +m[1];
+    else if ((m = /^\*+\s*NMEA Latitude\s*=\s*(.+)$/i.exec(L)) || (m = /^\*\*\s*Lat(?:itude)?\s*[:=]\s*(.+)$/i.exec(L))) { if (Number.isNaN(lat)) lat = dm(m[1]); }
+    else if ((m = /^\*+\s*NMEA Longitude\s*=\s*(.+)$/i.exec(L)) || (m = /^\*\*\s*Lon(?:gitude)?\s*[:=]\s*(.+)$/i.exec(L))) { if (Number.isNaN(lon)) lon = dm(m[1]); }
+    else if ((m = /^\*+\s*NMEA UTC \(Time\)\s*=\s*(.+)$/i.exec(L)) || (m = /^#\s*start_time\s*=\s*([A-Za-z]{3}\s+\d+\s+\d{4}\s+[\d:]+)/.exec(L))) { if (Number.isNaN(time)) time = Date.parse(m[1].trim().replace(/\s+/g, ' ') + ' UTC'); }
+    else if ((m = /^\*\*\s*(?:Station|Cast|Station name)\s*[:=]\s*(.+)$/i.exec(L))) station = m[1].trim();
+  }
+  if (!names.length) { msgs.push({level: 'error', text: 'Not a Sea-Bird .cnv file: no "# name" channel lines in the header.'}); return null; }
+  const find = (...re) => { for (const r of re) { const k = names.findIndex(n => n && r.test(n.code)); if (k >= 0) return k; } return -1; };
+  const c = {depth: find(/^depSM$/, /^depFM$/, /^dep/i), pres: find(/^prDM$/, /^prdM$/, /^pr[dSM]/i, /^pr/i), T: find(/^t090C$/, /^t068C$/, /^tv290C$/, /^t0\d+C$/, /^t\d+90C$/),
+    S: find(/^sal00$/, /^sal\d\d$/), Ou: find(/^sbeox0Mm\/Kg$/i, /^sbox0Mm\/Kg$/i, /Mm\/Kg$/i), Oml: find(/^sbeox0ML\/L$/i, /ML\/L$/i), Ops: find(/^sbeox0PS$/i, /PS$/),
+    chl: names.findIndex(n => n && /^(fl|wetStar|chloro)/i.test(n.code) && /mg\/m\^?3/i.test(n.desc)), tr: find(/^CStarTr\d$/i, /Tr\d$/), turb: find(/^turb.*ntu/i, /^seaTurb/i), flag: find(/^flag$/)};
+  if (c.depth < 0 && c.pres < 0) { msgs.push({level: 'error', text: 'No depth or pressure channel (depSM / prDM).'}); return null; }
+  if (Number.isNaN(lat) || Number.isNaN(lon)) msgs.push({level: 'warn', text: 'No NMEA position in the header. The station must be listed in stations.csv under the file name.'});
+  const id = (station || fileName.replace(/\.cnv$/i, '')).replace(/[,\s]+/g, '_');
+  const rows = []; let maxP = -Infinity, turned = false, dropped = 0;
+  const get = (v, k) => { if (k < 0) return NaN; const x = +v[k]; return (Number.isNaN(x) || Math.abs(x - bad) < Math.abs(bad) * 1e-3 + 1e-30) ? NaN : x; };
+  for (; i < lines.length; i++) {
+    const v = lines[i].trim().split(/\s+/); if (v.length < 2) continue;
+    if (c.flag >= 0 && +v[c.flag] !== 0) { dropped++; continue; }
+    const p = get(v, c.pres), z = c.depth >= 0 ? get(v, c.depth) : p2z(p, Number.isNaN(lat) ? 0 : lat);
+    if (Number.isNaN(z)) continue;
+    const key = c.pres >= 0 ? p : z; if (key < maxP - 5) { turned = true; break; } maxP = Math.max(maxP, key);   // downcast only
+    const T = get(v, c.T), Sa = get(v, c.S);
+    let O = get(v, c.Ou); if (Number.isNaN(O)) O = get(v, c.Oml) * 44.661 / 1.025; if (Number.isNaN(O) && c.Ops >= 0 && !Number.isNaN(T) && !Number.isNaN(Sa)) O = get(v, c.Ops) / 100 * o2sol(T, Sa);
+    rows.push({station_id: id, depth_m: z, temperature_c: T, salinity_psu: Sa, oxygen_umol_kg: O, chlorophyll_mg_m3: get(v, c.chl), turbidity_ntu: get(v, c.turb), transmission_pct: get(v, c.tr), flag: 'measured'});
+  }
+  const used = [['T', c.T], ['S', c.S], ['O₂', c.Ou >= 0 ? c.Ou : c.Oml >= 0 ? c.Oml : c.Ops], ['Chl', c.chl], ['Turb', c.turb], ['Tr', c.tr]].filter(u => u[1] >= 0).map(u => `${u[0]} ${names[u[1]].code}`);
+  if (c.Ou < 0 && c.Oml >= 0) msgs.push({level: 'info', text: 'Oxygen converted from mL/L to µmol/kg (× 44.661 / 1.025).'});
+  if (c.Ou < 0 && c.Oml < 0 && c.Ops >= 0) msgs.push({level: 'info', text: 'Oxygen converted from % saturation to µmol/kg with Garcia & Gordon (1992) solubility.'});
+  if (turned) msgs.push({level: 'info', text: 'Upcast ignored; downcast kept.'});
+  if (dropped) msgs.push({level: 'info', text: `${plural(dropped, 'scan')} flagged bad by SBE processing were skipped.`});
+  if (c.depth < 0) msgs.push({level: 'info', text: 'Depth computed from pressure (Saunders 1981).'});
+  return {id, lat, lon, time, rows, used};
+}
+
 /* ---------- Esri ASCII grid -------------------------------------------------------- */
 function parseASC(text, msgs) {
   const head = {}; let pos = 0;
@@ -315,15 +368,26 @@ function buildDataset(files, fallbackName) {
   // -- tables
   const table = name => {
     const it = item(name), spec = FILE_BY_NAME[name];
-    if (get(name) === undefined) { it.state = spec.required ? 'missing' : 'absent'; if (spec.required) it.msgs.push({level: 'error', text: `${name} is missing.`}); return {it, rows: null}; }
+    if (get(name) === undefined) { it.state = spec.required ? 'missing' : 'absent'; if (spec.required) it.msgs.push({level: 'error', text: `${name} is missing${name === 'stations.csv' ? ' (it can be left out only when every .cnv header has an NMEA position)' : ''}.`}); return {it, rows: null}; }
     const rows = readTable(get(name), spec, it.msgs);
     if (rows) it.summary = plural(rows.length, 'row');
     return {it, rows};
   };
+  const cnvNames = [...files.keys()].filter(k => k.endsWith('.cnv')).sort(), cnv = [];
+  for (const k of cnvNames) { const it = {file: k, slot: 'physics + chemistry', state: 'ok', summary: '', msgs: []}; report.items.push(it);
+    const r = parseCNV(get(k), k, it.msgs); if (r) { cnv.push(r); it.summary = `${r.id}: ${plural(r.rows.length, 'row')}, ${r.used.join(', ')}${Number.isNaN(r.lat) ? '' : `, ${fmtLat(r.lat)} ${fmtLon(r.lon)}`}`; } }
+  if (cnv.length && !files.has('stations.csv') && cnv.every(r => !Number.isNaN(r.lat))) files.set('stations.csv', 'station_id,type,time_utc,lat,lon,label\n');   // .cnv headers can stand in for stations.csv
   const tS = table('stations.csv'), tP = table('profiles.csv'), tC = table('currents.csv'), tB = table('biology.csv'), tT = table('track.csv');
+  if (cnv.length) {
+    const ids = new Set(cnv.map(r => r.id));
+    if (tS.rows) { for (const r of cnv) if (!Number.isNaN(r.lat) && !tS.rows.some(x => x.station_id === r.id)) tS.rows.push({station_id: r.id, type: 'CTD', time_utc: r.time, lat: r.lat, lon: r.lon, label: 'Sea-Bird CTD, read from .cnv'}); tS.it.summary = plural(tS.rows.length, 'row') + (files.get('stations.csv').split('\n').length <= 2 ? ' (from .cnv headers)' : ''); tS.it.msgs = tS.it.msgs.filter(m => m.text !== 'The file is empty.'); }
+    const base = tP.rows ? tP.rows.filter(x => !ids.has(x.station_id)) : [];
+    if (tP.rows && base.length < tP.rows.length) tP.it.msgs.push({level: 'info', text: `Rows for ${[...ids].filter(id => tP.rows.some(x => x.station_id === id)).join(', ')} replaced by the .cnv files.`});
+    tP.rows = base.concat(...cnv.map(r => r.rows)); if (tP.it.state === 'absent') { tP.it.state = 'ok'; tP.it.msgs.push({level: 'info', text: 'Built from the .cnv files.'}); }
+  }
 
   // -- anything else in the folder
-  const known = new Set([...FILES.map(f => f.name), bkey]);
+  const known = new Set([...FILES.map(f => f.name), bkey, ...cnvNames]);
   for (const k of files.keys()) if (!known.has(k)) report.items.push({file: k, slot: null, state: 'ignored', summary: '', msgs: [{level: 'info', text: 'Not part of the locked file list; ignored.'}]});
 
   // -- stations
@@ -454,7 +518,7 @@ function buildDataset(files, fallbackName) {
     const m = slotMeta[s.id] || {}; let status = has[s.id] ? (STATUS[m.status] && m.status !== 'empty' ? m.status : 'unlabelled') : 'empty';
     slots[s.id] = {has: has[s.id], status, source: m.source || '', note: m.note || '', count: has[s.id] ? count[s.id] : ''};
   }
-  let maxDepth = -grid.min; for (const s of casts) maxDepth = Math.max(maxDepth, s.prof.depth[s.prof.depth.length - 1]);
+  let maxDepth = -grid.min; for (const s of casts) if (s.metrics.measuredTo > 0) maxDepth = Math.max(maxDepth, s.metrics.measuredTo);   // padding never sets the range
   const ds = {
     id: meta.id || fallbackName, name: meta.name || fallbackName, region: meta.region || '', period: meta.period || null, description: meta.description || '',
     stories: Array.isArray(meta.stories) ? meta.stories.filter(s => s && s.title) : [], grid, stations, byId, casts, varsPresent, currents, samples, track, slots,

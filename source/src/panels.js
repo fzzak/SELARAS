@@ -28,7 +28,7 @@ function setDataset(entry) {
   S.cur = entry; const ds = S.ds = entry.ds; S.k = 1 / Math.max(ds.halfX, ds.halfY);
   for (const s of SLOTS) S.show[s.id] = ds.slots[s.id].has;
   S.field = ds.varsPresent[0] || 'temperature_c'; S.iso = {on: false, value: defaultIso(S.field)};
-  S.win = fullDepth(ds); S.vscale = 'sqrt'; S.floorColor = 'depth'; S.track = true; S.labels = ds.stations.length <= 14; S.story = -1; S.hover = null; S.hoverDepth = null;
+  S.win = fullDepth(ds); S.showExt = false; S.vscale = 'sqrt'; S.floorColor = 'depth'; S.track = true; S.labels = ds.stations.length <= 14; S.story = -1; S.hover = null; S.hoverDepth = null;
   clearSelection(); const first = ds.casts[0] || ds.stations[0]; if (first) { S.sel[0] = first.id; S.selOrder = [first.id]; }
   if (R) resetCamera();
   $('#ds-select').value = entry.key; renderAll();
@@ -80,7 +80,7 @@ function renderTools() {
   $('#tools').innerHTML = (f.length ? `<span class="k">Field</span><div class="seg" role="group" aria-label="Field shown on the casts">${f.map(v => `<button type="button" data-field="${v}" aria-pressed="${S.field === v}" title="${VARS[v].label} (${VARS[v].unit})">${VARS[v].short}</button>`).join('')}</div>
     <label class="chk"><input type="checkbox" id="iso-on" ${S.iso.on ? 'checked' : ''}>iso</label><input type="number" class="num" id="iso-val" value="${S.iso.value}" step="${V.dec > 1 ? 0.1 : 1}" aria-label="Iso-surface value"><span class="u">${V.unit}</span>` : '<span class="k">No profile fields</span>')
     + `<span class="sep"></span><span class="k">Z</span><div class="seg" role="group" aria-label="Depth axis">${[['sqrt', '√z', 'Square-root depth axis'], ['lin', 'lin', 'Linear depth axis']].map(([k, l, t]) => `<button type="button" data-vs="${k}" title="${t}" aria-pressed="${S.vscale === k}">${l}</button>`).join('')}</div>
-    <span class="k">0 – ${fmtInt(S.win)} m</span><button type="button" class="btn" id="btn-reset" title="Reset camera (0)">Reset</button>`;
+    <span class="k">0 – ${fmtInt(S.win)} m</span>${S.ds.casts.some(s => s.prof.flag.includes(1)) ? `<label class="chk" title="Rows flagged extended: padding added by software (e.g. sound-speed extension), not measured"><input type="checkbox" id="ext-on" ${S.showExt ? 'checked' : ''}>extended</label>` : ''}<button type="button" class="btn" id="btn-reset" title="Reset camera (0)">Reset</button>`;
 }
 function onTools(e) {
   const b = e.target.closest('button');
@@ -90,6 +90,7 @@ function onTools(e) {
     else if (b.id === 'btn-reset' && R) { resetCamera(); requestDraw(); }
   } else if (e.type === 'change') {
     if (e.target.id === 'iso-on') { S.iso.on = e.target.checked; refreshScene(); }
+    if (e.target.id === 'ext-on') { S.showExt = e.target.checked; refreshScene(); }
     if (e.target.id === 'iso-val') { const x = parseFloat(e.target.value); if (!Number.isNaN(x)) { S.iso = {on: true, value: x}; $('#iso-on').checked = true; refreshScene(); } }
   }
 }
@@ -116,7 +117,7 @@ function renderLegend() {
   if (fieldVisible()) { const V = VARS[S.field], [lo, hi] = varRange(S.field), d = V.dec > 1 ? 1 : V.dec;
     out.push(`<div class="lg"><span class="k">${V.short}</span><span class="v">${fmt(lo, d)}</span><span class="bar" style="background:${rampCss(FIELD)}"></span><span class="v">${fmt(hi, d)} ${V.unit}</span></div>`);
     const info = S.surfInfo; if (info) out.push(`<div class="lg"><span class="k">iso ${+info.value.toFixed(3)} ${V.unit}</span><span class="v">${info.n >= 3 ? `z ${fmtInt(info.min)}–${fmtInt(info.max)} m, IDW from ${info.n} casts` : `${info.n} casts cross this value; need 3`}</span></div>`);
-    if (ds.casts.some(s => s.prof.flag.includes(1))) out.push('<div class="lg"><span class="sw"></span><span class="v">extended, not measured</span></div>'); }
+    if (S.showExt && ds.casts.some(s => s.prof.flag.includes(1))) out.push('<div class="lg"><span class="sw"></span><span class="v">extended, not measured</span></div>'); }
   if (visibleSlot('currents')) out.push(`<div class="lg"><span class="k">u,v</span><span class="v">arrow length ∝ speed, max ${fmt(S.curMax, 2)} m/s</span></div>`);
   if (visibleSlot('biology')) out.push(`<div class="lg"><span class="k">bio</span><span class="v">circle area ∝ taxa per sample</span></div>`);
   if (visibleSlot('stations')) { const types = [...new Map(ds.stations.map(s => [String(s.type).toLowerCase(), s.type])).values()].slice(0, 9);
@@ -164,7 +165,7 @@ function renderDetail() {
 
 /* ---------- profile charts (one per field; A solid, B dashed, C dotted) ------------ */
 const CH = {W: 184, H: 232, l: 38, r: 10, t: 8, b: 24};
-function chartDepth() { let m = 0; for (const s of S.ds.casts) m = Math.max(m, s.prof.depth[s.prof.depth.length - 1]); return Math.max(m, 10); }
+function chartDepth() { let m = 0; for (const s of S.ds.casts) m = Math.max(m, S.showExt ? s.prof.depth[s.prof.depth.length - 1] : (s.metrics.measuredTo || 0)); return Math.max(m, 10); }
 const chartY = (d, dm) => { const f = Math.min(1.05, d / dm); return CH.t + (S.vscale === 'sqrt' ? Math.sqrt(f) : f) * (CH.H - CH.t - CH.b); };
 function renderCharts() {
   const ds = S.ds, vs = ds.varsPresent, sel = S.selOrder.map(id => ds.byId.get(id)).filter(s => s.prof), pw = CH.W - CH.l - CH.r, ph = CH.H - CH.t - CH.b;
@@ -176,7 +177,7 @@ function renderCharts() {
     let [lo, hi] = varRange(v); const pad = (hi - lo) * 0.06; lo -= pad; hi += pad; const X = x => CH.l + (x - lo) / (hi - lo) * pw, V = VARS[v];
     const paths = s => { const a = s.prof.vars[v]; if (!a) return ['', '']; const d = s.prof.depth, f = s.prof.flag; let me = '', ex = '', px = null, py = null, pen = false;
       for (let i = 0; i < a.length; i++) { if (Number.isNaN(a[i])) continue; const x = X(a[i]).toFixed(1), y = Y(d[i]).toFixed(1);
-        if (px !== null) { if (f[i] === 1) { ex += `M${px} ${py}L${x} ${y}`; pen = false; } else { me += pen ? `L${x} ${y}` : `M${px} ${py}L${x} ${y}`; pen = true; } }
+        if (px !== null) { if (f[i] === 1) { if (S.showExt) ex += `M${px} ${py}L${x} ${y}`; pen = false; } else { me += pen ? `L${x} ${y}` : `M${px} ${py}L${x} ${y}`; pen = true; } }
         px = x; py = y; }
       return [me, ex]; };
     const ctx = ds.casts.filter(s => !S.sel.includes(s.id)).map(s => { const [me, ex] = paths(s); return `<path d="${me}${ex}" class="ctx"/>`; }).join('');
@@ -250,7 +251,7 @@ async function takeFiles(list, folderName) {
   // list: [{path, file}] ; keep the shallowest copy of each base name
   const best = new Map();
   for (const it of list) { const base = it.path.split('/').pop().toLowerCase(), depth = it.path.split('/').length; if (base.startsWith('.')) continue; if (!best.has(base) || best.get(base).depth > depth) best.set(base, {depth, file: it.file}); }
-  const map = new Map(), wanted = n => FILE_BY_NAME[n] || n.endsWith('.asc');
+  const map = new Map(), wanted = n => FILE_BY_NAME[n] || n.endsWith('.asc') || n.endsWith('.cnv');
   for (const [name, {file}] of best) {
     if (!wanted(name)) { map.set(name, ''); continue; }
     if (file.size > 120e6) { map.set(name, ''); continue; }
@@ -308,6 +309,7 @@ function renderFormat() {
       ${f.columns ? `<div class="hdr"><code id="hdr-${f.name.replace('.', '-')}">${f.columns.map(c => c.n).join(',')}</code><button type="button" class="btn sm" data-copy="hdr-${f.name.replace('.', '-')}">Copy header row</button></div>
         <div class="scroll"><table class="cols"><thead><tr><th>Column</th><th>Unit or type</th><th>Needed</th><th>Meaning</th></tr></thead><tbody>${f.columns.map(c => `<tr><td><code>${c.n}</code></td><td>${esc(c.unit || (c.t === 'time' ? 'UTC time' : c.t === 'num' ? 'number' : 'text'))}</td><td>${c.req ? 'yes' : ''}</td><td>${esc(c.d)}${c.alias ? `<span class="alias">Also read: ${c.alias.join(', ')}</span>` : ''}</td></tr>`).join('')}</tbody></table></div>`
       : `<div class="scroll"><table class="cols"><thead><tr><th>${f.kind === 'json' ? 'Key' : 'Header line'}</th><th>Type</th><th>Needed</th><th>Meaning</th></tr></thead><tbody>${f.keys.map(k => `<tr><td><code>${k[0]}</code></td><td>${k[1]}</td><td>${k[2] ? 'yes' : ''}</td><td>${esc(k[3])}</td></tr>`).join('')}</tbody></table></div>`}</section>`).join('')}
+    <section class="fmt"><h3>Instrument files read directly</h3><p><code>*.cnv</code>: Sea-Bird CTD output from SBE Data Processing (binned or not). Each file becomes one cast named after its <code>** Station:</code> line or file name, positioned from the NMEA header. Channels used: depth or pressure, primary temperature and salinity, oxygen (µmol/kg; mL/L and % saturation are converted), fluorescence in mg/m³, C-Star beam transmission, turbidity. Downcast only; scans flagged bad are skipped. A .cnv replaces any <code>profiles.csv</code> rows with the same station id, and positions in <code>stations.csv</code> take priority over the header.</p></section>
     <section class="fmt"><h3>Status words</h3><p>Each slot in <code>dataset.json</code> carries one status, shown next to the slot so nobody mistakes a stand-in for a measurement.</p><ul class="rules">${Object.entries(STATUS).filter(([k]) => k !== 'unlabelled').map(([k, v]) => `<li>${pill(k)} <code>${k}</code> ${esc(v.hint)}</li>`).join('')}</ul>
     <p>Rows in <code>profiles.csv</code> can also carry a <code>flag</code>: measured, extended (padding added by software, drawn grey) or modelled.</p></section>`;
 }

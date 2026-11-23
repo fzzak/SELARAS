@@ -14,7 +14,7 @@ const DEPTH_TICKS = [0, 10, 25, 50, 100, 150, 200, 300, 500, 750, 1000, 1500, 20
 const S = {
   entries: [], cur: null, ds: null, k: 1,
   show: {}, floorColor: 'depth', field: 'temperature_c', iso: {on: false, value: 20}, surfInfo: null,
-  win: 1000, vscale: 'sqrt', track: true, labels: false, zoom: 1,
+  win: 1000, showExt: false, vscale: 'sqrt', track: true, labels: false, zoom: 1,
   sel: [null, null, null], selOrder: [], bioFocus: null, story: -1, hover: null, hoverDepth: null, picks: [], cols: [], curPts: [],
 };
 let R = null, ovCtx = null, dpr = 1, drawQueued = false;
@@ -85,7 +85,7 @@ function buildColumns() {
     const a = s.prof.vars[v]; if (!a) continue; const d = s.prof.depth, f = s.prof.flag, w = S.sel.includes(s.id) ? 0.0105 : 0.0068;
     const x = sx(s.x), z = sz(s.y); let prev = -1; const lv = [];
     for (let i = 0; i < a.length; i++) {
-      if (Number.isNaN(a[i])) continue;
+      if (Number.isNaN(a[i]) || (f[i] === 1 && !S.showExt)) continue;
       const y = sy(d[i]), c = f[i] === 1 ? GREY : FIELD((a[i] - lo) / (hi - lo));
       P.push(x - w, y, z - w, x + w, y, z - w, x + w, y, z + w, x - w, y, z + w);
       for (let k = 0; k < 4; k++) C.push(c[0], c[1], c[2], 255);
