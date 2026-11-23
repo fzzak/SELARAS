@@ -1,10 +1,14 @@
 'use strict';
 /* =====================================================================================
-   Panels: dataset menu, the six locked slots, legend, station table, linked detail,
-   profile charts, guided views, the loader dialog and the input-format page.
+   Panels: dataset menu, the six locked slots, field and view controls, legend, station
+   table, the per-station readout, profile charts, the loader and the format spec.
+   Colour is reserved for the measured field; everything else is neutral.
    ===================================================================================== */
-const pill = st => `<span class="pill tone-${STATUS[st].tone}" title="${esc(STATUS[st].hint)}"><i></i>${STATUS[st].label}</span>`;
+const TAGS = {measured: 'MEAS', 'stand-in': 'STAND-IN', modelled: 'MODEL', synthetic: 'SYNTH', empty: '—', unlabelled: 'NO SRC'};
+const tag = st => `<span class="tag t-${st}" title="${esc(STATUS[st].hint)}">${TAGS[st]}</span>`;
+const pill = tag;                                       // the format page uses the same tag
 const primary = () => { const id = S.selOrder[S.selOrder.length - 1]; return id ? S.ds.byId.get(id) : null; };
+const num = (v, d, u) => (v === undefined || v === null || Number.isNaN(v)) ? '<span class="na">–</span>' : `${fmt(v, d)}${u ? `<span class="u">${u}</span>` : ''}`;
 
 /* ---------- selection -------------------------------------------------------------- */
 function toggleSelect(id, keep) {
@@ -17,14 +21,14 @@ function toggleSelect(id, keep) {
 function clearSelection() { S.sel = [null, null, null]; S.selOrder = []; S.bioFocus = null; }
 
 /* ---------- dataset ---------------------------------------------------------------- */
-function winOptions(ds) { const full = Math.ceil(ds.maxDepth / 100) * 100; return [100, 300, 1000, 3000].filter(d => d < full * 0.85).concat([full]); }
-function defaultSurf(v) { const [lo, hi] = varRange(v); if (v === 'temperature_c' && lo < 19.5 && hi > 20.5) return 20; const mid = (lo + hi) / 2, step = niceStep(hi - lo, 20); return Math.round(mid / step) * step; }
+const fullDepth = ds => Math.ceil(ds.maxDepth / 10) * 10;          // the view always spans the deepest data
+function defaultIso(v) { const [lo, hi] = varRange(v); if (v === 'temperature_c' && lo < 19.5 && hi > 20.5) return 20; const step = niceStep(hi - lo, 20); return Math.round((lo + hi) / 2 / step) * step; }
+function availFields() { return S.ds.varsPresent.filter(v => visibleSlot(VARS[v].slot)); }
 function setDataset(entry) {
   S.cur = entry; const ds = S.ds = entry.ds; S.k = 1 / Math.max(ds.halfX, ds.halfY);
   for (const s of SLOTS) S.show[s.id] = ds.slots[s.id].has;
-  for (const slot of ['physics', 'chemistry']) { const vs = SLOT_BY_ID[slot].vars.filter(v => ds.varsPresent.includes(v)); S.vars[slot] = vs[0] || SLOT_BY_ID[slot].vars[0]; }
-  S.win = winOptions(ds).slice(-1)[0]; S.vscale = 'sqrt'; S.floorColor = 'depth'; S.track = true; S.labels = ds.stations.length <= 14; S.story = -1; S.hover = null; S.hoverDepth = null;
-  for (const slot of ['physics', 'chemistry']) S.surf[slot] = {on: false, value: defaultSurf(S.vars[slot])};
+  S.field = ds.varsPresent[0] || 'temperature_c'; S.iso = {on: false, value: defaultIso(S.field)};
+  S.win = fullDepth(ds); S.vscale = 'sqrt'; S.floorColor = 'depth'; S.track = true; S.labels = ds.stations.length <= 14; S.story = -1; S.hover = null; S.hoverDepth = null;
   clearSelection(); const first = ds.casts[0] || ds.stations[0]; if (first) { S.sel[0] = first.id; S.selOrder = [first.id]; }
   if (R) resetCamera();
   $('#ds-select').value = entry.key; renderAll();
@@ -38,158 +42,147 @@ function renderMenu() {
   if (S.cur) $('#ds-select').value = S.cur.key;
 }
 function renderInfo() {
-  const ds = S.ds, filled = SLOTS.filter(s => ds.slots[s.id].has).length, per = ds.period && ds.period.start ? `${ds.period.start}${ds.period.end ? ' to ' + ds.period.end : ''}` : '';
-  const synth = SLOTS.some(s => ds.slots[s.id].status === 'synthetic');
-  $('#ds-info').innerHTML = `<h1>${esc(ds.name)}</h1><p class="where">${esc([ds.region, per].filter(Boolean).join(' · '))}</p>
-    ${synth ? '<p class="banner crit"><b>Not real data.</b> Generated numbers for testing the format.</p>' : ''}
-    ${ds.description ? `<p class="desc">${esc(ds.description)}</p>` : ''}
-    <div class="fill" aria-label="${filled} of 6 slots filled">${SLOTS.map(s => `<i class="${ds.slots[s.id].has ? 'on' : ''}"></i>`).join('')}<span>${filled} of 6 slots filled</span></div>`;
+  const ds = S.ds, g = ds.grid, filled = SLOTS.filter(s => ds.slots[s.id].has).length, synth = SLOTS.some(s => ds.slots[s.id].status === 'synthetic');
+  const rows = [['Region', esc(ds.region || '–')], ['Period', ds.period && ds.period.start ? `${ds.period.start} – ${ds.period.end || ''}` : '–'],
+    ['Extent', `${fmtLat(g.lat0)} – ${fmtLat(g.lat1)}<br>${fmtLon(g.lon0)} – ${fmtLon(g.lon1)}`], ['Z range', `0 – ${fmtInt(fullDepth(ds))} m`], ['Slots', `${filled} / 6`]];
+  $('#ds-info').innerHTML = `<h1>${esc(ds.name)}</h1>${synth ? '<p class="warnline">Synthetic data. Generated numbers for format testing.</p>' : ''}
+    <dl class="kv">${rows.map(r => `<dt>${r[0]}</dt><dd>${r[1]}</dd>`).join('')}</dl>${ds.description ? `<p class="desc">${esc(ds.description)}</p>` : ''}`;
 }
 
-/* ---------- the six locked slots --------------------------------------------------- */
+/* ---------- the six locked slots: one row each ------------------------------------- */
 function renderSlots() {
   const ds = S.ds;
   $('#slot-list').innerHTML = SLOTS.map(sl => {
-    const st = ds.slots[sl.id]; let ctl = '';
-    if (st.has) {
-      if (sl.id === 'seafloor') ctl = `<div class="ctl"><span class="ctl-l">Colour by</span><div class="seg" role="group" aria-label="Seafloor colour">${[['depth', 'Depth'], ['slope', 'Slope']].map(([k, l]) => `<button type="button" data-act="floor" data-v="${k}" aria-pressed="${S.floorColor === k}">${l}</button>`).join('')}</div></div>`;
-      if (sl.vars) {
-        const vs = sl.vars.filter(v => ds.varsPresent.includes(v)), v = S.vars[sl.id], sf = S.surf[sl.id];
-        ctl = `<div class="ctl"><span class="ctl-l">Colour columns by</span><div class="seg wrap" role="group" aria-label="${sl.name} variable">${vs.map(k => `<button type="button" data-act="var" data-slot="${sl.id}" data-v="${k}" aria-pressed="${v === k}"><span class="sw" style="background:${VARS[k].hue}"></span>${VARS[k].label}</button>`).join('')}</div></div>
-          <div class="ctl"><label class="chk"><input type="checkbox" id="surf-on-${sl.id}" data-act="surf-on" data-slot="${sl.id}" ${sf.on ? 'checked' : ''}> Surface where ${VARS[v].short} =</label>
-          <input type="number" class="num" id="surf-val-${sl.id}" data-act="surf-val" data-slot="${sl.id}" value="${sf.value}" step="${VARS[v].dec > 1 ? 0.1 : 1}" aria-label="${VARS[v].label} value for the surface"> <span class="unit">${VARS[v].unit}</span></div>`;
-      }
-      if (sl.id === 'stations') ctl = `<div class="ctl"><label class="chk"><input type="checkbox" id="opt-track" data-act="track" ${S.track ? 'checked' : ''} ${ds.track.length ? '' : 'disabled'}> Ship track</label><label class="chk"><input type="checkbox" id="opt-labels" data-act="labels" ${S.labels ? 'checked' : ''}> Name every station</label></div>`;
-    }
-    const text = st.has ? st.source || 'No source given in dataset.json.' : st.note || 'No file for this slot.';
-    return `<li class="slot ${st.has ? '' : 'is-empty'}">
-      <div class="slot-top"><span class="num">${sl.n}</span><div class="slot-name"><b>${sl.name}</b><span>${sl.domain}</span></div>
-        <label class="switch" title="${st.has ? 'Show or hide in the scene' : 'Nothing to show'}"><input type="checkbox" id="show-${sl.id}" data-act="show" data-slot="${sl.id}" ${S.show[sl.id] ? 'checked' : ''} ${st.has ? '' : 'disabled'}><span class="track"></span><span class="vh">Show ${sl.name}</span></label></div>
-      <div class="slot-meta">${pill(st.status)}${st.count ? `<span class="cnt">${st.count}</span>` : ''}</div>
-      <p class="src">${esc(text)}</p>${st.has && st.note ? `<p class="src note">${esc(st.note)}</p>` : ''}
-      ${st.has ? ctl : `<p class="hint">Add <code>${sl.files[0]}</code> to fill this slot.</p>`}</li>`;
+    const st = ds.slots[sl.id], src = st.has ? st.source || 'No source in dataset.json' : st.note || `No ${sl.files[0]}`;
+    let ctl = '';
+    if (st.has && sl.id === 'seafloor') ctl = `<div class="sub"><span class="k">Shade</span><div class="seg" role="group" aria-label="Seafloor shading">${[['depth', 'z'], ['slope', 'slope']].map(([k, l]) => `<button type="button" data-act="floor" data-v="${k}" aria-pressed="${S.floorColor === k}">${l}</button>`).join('')}</div></div>`;
+    if (st.has && sl.id === 'stations') ctl = `<div class="sub"><label class="chk"><input type="checkbox" data-act="track" ${S.track ? 'checked' : ''} ${ds.track.length ? '' : 'disabled'}>track</label><label class="chk"><input type="checkbox" data-act="labels" ${S.labels ? 'checked' : ''}>all labels</label></div>`;
+    return `<li class="slot${st.has ? '' : ' off'}" title="${esc(src + (st.has && st.note ? '\n' + st.note : ''))}">
+      <label class="row"><input type="checkbox" data-act="show" data-slot="${sl.id}" ${S.show[sl.id] ? 'checked' : ''} ${st.has ? '' : 'disabled'} aria-label="Show ${sl.name}">
+        <span class="n">${sl.n}</span><span class="nm">${sl.name}</span>${tag(st.status)}</label>
+      <div class="meta">${st.has ? esc(st.count) : '<span class="na">' + esc(sl.files.join(', ')) + ' not in folder</span>'}</div>
+      <div class="src">${esc(src)}</div>${ctl}</li>`;
   }).join('');
 }
 function onSlotInput(e) {
-  const t = e.target.closest('[data-act]'); if (!t) return; const act = t.dataset.act, slot = t.dataset.slot;
+  const t = e.target.closest('[data-act]'); if (!t) return; const act = t.dataset.act;
   if (e.type === 'click' && t.tagName !== 'BUTTON') return; if (e.type === 'change' && t.tagName === 'BUTTON') return;
-  if (act === 'show') { S.show[slot] = t.checked; refreshScene(); }
+  if (act === 'show') { S.show[t.dataset.slot] = t.checked; const f = availFields(); if (f.length && !f.includes(S.field)) { S.field = f[0]; S.iso.value = defaultIso(S.field); } renderTools(); refreshScene(); }
   else if (act === 'floor') { S.floorColor = t.dataset.v; renderSlots(); buildFloor(); requestDraw(); renderLegend(); }
-  else if (act === 'var') { S.vars[slot] = t.dataset.v; S.surf[slot].value = defaultSurf(t.dataset.v); renderSlots(); refreshScene(); }
-  else if (act === 'surf-on') { S.surf[slot].on = t.checked; refreshScene(); }
-  else if (act === 'surf-val') { const x = parseFloat(t.value); if (!Number.isNaN(x)) { S.surf[slot].value = x; S.surf[slot].on = true; $('#surf-on-' + slot).checked = true; refreshScene(); } }
   else if (act === 'track') { S.track = t.checked; requestDraw(); }
   else if (act === 'labels') { S.labels = t.checked; requestDraw(); }
-  if (S.story >= 0 && act !== 'track' && act !== 'labels') { S.story = -1; renderStories(); }
+  if (S.story >= 0 && act === 'show') { S.story = -1; renderStories(); }
 }
 
-/* ---------- scene tools, guided views, legend -------------------------------------- */
+/* ---------- field, iso-surface, z scale, view -------------------------------------- */
 function renderTools() {
-  const ds = S.ds, opts = winOptions(ds);
-  $('#tools').innerHTML = `<span class="tl">Show down to</span><div class="seg" role="group" aria-label="Depth shown">${opts.map((d, i) => `<button type="button" data-win="${d}" aria-pressed="${S.win === d}">${i === opts.length - 1 ? 'Full depth' : fmtInt(d) + ' m'}</button>`).join('')}</div>
-    <span class="tl">Depth axis</span><div class="seg" role="group" aria-label="Depth axis">${[['sqrt', 'Stretched', 'Square-root scale: shallow water gets more room'], ['lin', 'True scale', 'Linear depth, exaggerated vertically']].map(([k, l, t]) => `<button type="button" data-vs="${k}" title="${t}" aria-pressed="${S.vscale === k}">${l}</button>`).join('')}</div>
-    <button type="button" class="btn sm" id="btn-reset">Reset view</button>`;
+  const f = availFields(), V = VARS[S.field];
+  $('#tools').innerHTML = (f.length ? `<span class="k">Field</span><div class="seg" role="group" aria-label="Field shown on the casts">${f.map(v => `<button type="button" data-field="${v}" aria-pressed="${S.field === v}" title="${VARS[v].label} (${VARS[v].unit})">${VARS[v].short}</button>`).join('')}</div>
+    <label class="chk"><input type="checkbox" id="iso-on" ${S.iso.on ? 'checked' : ''}>iso</label><input type="number" class="num" id="iso-val" value="${S.iso.value}" step="${V.dec > 1 ? 0.1 : 1}" aria-label="Iso-surface value"><span class="u">${V.unit}</span>` : '<span class="k">No profile fields</span>')
+    + `<span class="sep"></span><span class="k">Z</span><div class="seg" role="group" aria-label="Depth axis">${[['sqrt', '√z', 'Square-root depth axis'], ['lin', 'lin', 'Linear depth axis']].map(([k, l, t]) => `<button type="button" data-vs="${k}" title="${t}" aria-pressed="${S.vscale === k}">${l}</button>`).join('')}</div>
+    <span class="k">0 – ${fmtInt(S.win)} m</span><button type="button" class="btn" id="btn-reset" title="Reset camera (0)">Reset</button>`;
 }
 function onTools(e) {
-  const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.win) { S.win = +b.dataset.win; renderTools(); refreshScene(); }
-  else if (b.dataset.vs) { S.vscale = b.dataset.vs; renderTools(); refreshScene(); }
-  else if (b.id === 'btn-reset' && R) { resetCamera(); requestDraw(); }
+  const b = e.target.closest('button');
+  if (e.type === 'click' && b) {
+    if (b.dataset.field) { S.field = b.dataset.field; S.iso.value = defaultIso(S.field); renderTools(); refreshScene(); }
+    else if (b.dataset.vs) { S.vscale = b.dataset.vs; renderTools(); refreshScene(); }
+    else if (b.id === 'btn-reset' && R) { resetCamera(); requestDraw(); }
+  } else if (e.type === 'change') {
+    if (e.target.id === 'iso-on') { S.iso.on = e.target.checked; refreshScene(); }
+    if (e.target.id === 'iso-val') { const x = parseFloat(e.target.value); if (!Number.isNaN(x)) { S.iso = {on: true, value: x}; $('#iso-on').checked = true; refreshScene(); } }
+  }
 }
 function renderStories() {
   const st = S.ds.stories;
-  $('#stories').innerHTML = `<span class="st-l">Guided views</span><button type="button" data-story="-1" aria-pressed="${S.story < 0}">Explore freely</button>` + st.map((s, i) => `<button type="button" data-story="${i}" aria-pressed="${S.story === i}"><span class="st-n">${i + 1}</span>${esc(s.title)}</button>`).join('') + (st.length ? '' : '<span class="st-none">This location has no guided views. Add a "stories" list to dataset.json.</span>');
-  const box = $('#story-text'); if (S.story >= 0) { box.hidden = false; box.innerHTML = `<b>${esc(st[S.story].title)}.</b> ${esc(st[S.story].text || '')}`; } else box.hidden = true;
+  $('#view-select').innerHTML = `<option value="-1">Free</option>` + st.map((s, i) => `<option value="${i}">${i + 1}. ${esc(s.title)}</option>`).join('');
+  $('#view-select').value = String(S.story); $('#view-select').disabled = !st.length; $('#view-select').title = st.length ? '' : 'No stories in dataset.json';
+  const box = $('#story-text'); if (S.story >= 0) { box.hidden = false; box.textContent = st[S.story].text || ''; } else box.hidden = true;
 }
 function applyStory(i) {
   S.story = i; const ds = S.ds; if (i < 0) { renderStories(); return; } const st = ds.stories[i];
   if (Array.isArray(st.show)) for (const s of SLOTS) S.show[s.id] = st.show.includes(s.id) && ds.slots[s.id].has;
-  const opts = winOptions(ds); if (st.depth_window) S.win = opts.reduce((a, b) => Math.abs(b - st.depth_window) < Math.abs(a - st.depth_window) ? b : a); else S.win = opts[opts.length - 1];
-  const setVar = v => { if (VARS[v] && ds.varsPresent.includes(v)) { S.vars[VARS[v].slot] = v; S.surf[VARS[v].slot] = {on: false, value: defaultSurf(v)}; } };
-  for (const slot of ['physics', 'chemistry']) S.surf[slot].on = false;
-  if (st.variable) setVar(st.variable);
-  if (st.surface && VARS[st.surface.variable] && ds.varsPresent.includes(st.surface.variable)) { setVar(st.surface.variable); S.surf[VARS[st.surface.variable].slot] = {on: true, value: +st.surface.value}; }
+  const okVar = v => VARS[v] && ds.varsPresent.includes(v);
+  S.iso.on = false;
+  if (okVar(st.variable)) { S.field = st.variable; S.iso.value = defaultIso(S.field); }
+  if (st.surface && okVar(st.surface.variable)) { S.field = st.surface.variable; S.iso = {on: true, value: +st.surface.value}; }
+  const f = availFields(); if (f.length && !f.includes(S.field)) S.field = f[0];
   if (Array.isArray(st.select)) { clearSelection(); for (const id of st.select.slice(0, 3)) if (ds.byId.has(id)) { S.sel[S.selOrder.length] = id; S.selOrder.push(id); } }
   if (R) resetCamera(st.camera || {});
   renderSlots(); renderStories(); renderTools(); rebuildScene(); renderLegend(); renderTable(); renderDetail();
 }
 function renderLegend() {
-  const ds = S.ds, out = [], f1 = (x, V) => fmt(x, V.dec > 1 ? 1 : V.dec);
-  const bar = (ramp, a, b, title, note = '') => `<div class="lg"><span class="lg-t">${title}</span><span class="lg-v">${a}</span><span class="lg-bar" style="background:${rampCss(ramp)}"></span><span class="lg-v">${b}</span>${note ? `<span class="lg-n">${note}</span>` : ''}</div>`;
-  if (visibleSlot('seafloor')) out.push(S.floorColor === 'slope' ? bar(RAMP.slope, '0°', '30°+', 'Seafloor slope') : bar(t => RAMP.depth(Math.pow(t, 0.6)), '0', fmtInt(Math.min(S.win, ds.maxDepth)) + ' m', 'Seafloor depth'));
-  for (const slot of ['physics', 'chemistry']) { if (!visibleSlot(slot)) continue; const v = S.vars[slot], [lo, hi] = varRange(v), V = VARS[v];
-    out.push(bar(RAMP[v], f1(lo, V), f1(hi, V) + ' ' + V.unit, V.label));
-    const info = S.surfInfo[slot]; if (info) out.push(`<div class="lg"><span class="sw" style="background:${V.hue}"></span><span class="lg-t">${V.short} = ${+info.value.toFixed(3)} ${V.unit} surface</span><span class="lg-n">${info.n >= 3 ? `${fmtInt(info.min)} to ${fmtInt(info.max)} m deep, interpolated between ${info.n} casts` : `needs 3 casts that cross this value; found ${info.n}`}</span></div>`); }
-  if (visibleSlot('currents')) out.push(bar(RAMP.speed, '0', fmt(S.curMax, 2) + ' m/s', 'Current speed', 'longer arrow = faster'));
-  if (visibleSlot('biology')) { const q = ds.samples.some(b => !Number.isNaN(b.shannon)); out.push(bar(t => RAMP.bio(0.2 + 0.8 * t), q ? 'low' : '', q ? 'high' : '', q ? 'Biology: diversity H′' : 'Biology samples', 'larger circle = more taxa')); }
+  const ds = S.ds, out = [];
+  if (fieldVisible()) { const V = VARS[S.field], [lo, hi] = varRange(S.field), d = V.dec > 1 ? 1 : V.dec;
+    out.push(`<div class="lg"><span class="k">${V.short}</span><span class="v">${fmt(lo, d)}</span><span class="bar" style="background:${rampCss(FIELD)}"></span><span class="v">${fmt(hi, d)} ${V.unit}</span></div>`);
+    const info = S.surfInfo; if (info) out.push(`<div class="lg"><span class="k">iso ${+info.value.toFixed(3)} ${V.unit}</span><span class="v">${info.n >= 3 ? `z ${fmtInt(info.min)}–${fmtInt(info.max)} m, IDW from ${info.n} casts` : `${info.n} casts cross this value; need 3`}</span></div>`);
+    if (ds.casts.some(s => s.prof.flag.includes(1))) out.push('<div class="lg"><span class="sw"></span><span class="v">extended, not measured</span></div>'); }
+  if (visibleSlot('currents')) out.push(`<div class="lg"><span class="k">u,v</span><span class="v">arrow length ∝ speed, max ${fmt(S.curMax, 2)} m/s</span></div>`);
+  if (visibleSlot('biology')) out.push(`<div class="lg"><span class="k">bio</span><span class="v">circle area ∝ taxa per sample</span></div>`);
   if (visibleSlot('stations')) { const types = [...new Map(ds.stations.map(s => [String(s.type).toLowerCase(), s.type])).values()].slice(0, 9);
-    out.push(`<div class="lg">${types.map(t => `<span class="lg-s"><canvas width="18" height="18" data-shape="${shapeOf(t)}"></canvas>${esc(t)}</span>`).join('')}</div>`); }
-  if ((visibleSlot('physics') || visibleSlot('chemistry')) && ds.casts.some(s => s.prof.flag.includes(1))) out.push('<div class="lg"><span class="sw" style="background:#808893"></span><span class="lg-n">grey column = extended by software, not measured</span></div>');
-  const ex = HWATER * Math.max(ds.halfX, ds.halfY) / (S.win / 1000);
-  if (S.vscale !== 'sqrt') out.push(`<div class="lg"><span class="lg-n">Depth drawn about ${fmtInt(ex)}× taller than true scale</span></div>`);
+    out.push(`<div class="lg">${types.map(t => `<span class="shp"><canvas width="16" height="16" data-shape="${shapeOf(t)}"></canvas>${esc(t)}</span>`).join('')}</div>`); }
+  if (S.vscale !== 'sqrt') out.push(`<div class="lg"><span class="v">vertical exaggeration ≈ ${fmtInt(HWATER * Math.max(ds.halfX, ds.halfY) / (S.win / 1000))}×</span></div>`);
   $('#legend').innerHTML = out.join('');
-  for (const c of document.querySelectorAll('#legend canvas')) { const x = c.getContext('2d'); x.clearRect(0, 0, 18, 18); marker(x, c.dataset.shape, 9, 9, 4.6, '#efe6cf', 'rgba(10,14,19,.9)'); }
+  for (const c of document.querySelectorAll('#legend canvas')) { const x = c.getContext('2d'); x.clearRect(0, 0, 16, 16); marker(x, c.dataset.shape, 8, 8, 4, '#c3c8cd', 'rgba(14,16,19,.9)'); }
 }
 
 /* ---------- station table ---------------------------------------------------------- */
 function renderTable() {
-  const ds = S.ds, hp = ds.slots.physics.has, hc = ds.slots.chemistry.has, hb = ds.slots.biology.has, hT = ds.varsPresent.includes('temperature_c');
-  const cols = [['Station', s => `<span class="dot"></span>${esc(s.id)}`], ['Type', s => esc(s.type)], ['Time (UTC)', s => fmtTime(s.time)], ['Seafloor m', s => s.floor > 0 ? fmtInt(s.floor) : '–', 1], ['Slope °', s => fmt(s.slope, 0), 1]];
-  if (hp && hT) cols.push(['Surface °C', s => fmt(s.metrics.sst, 1), 1], ['Mixed layer m', s => fmt(s.metrics.mld, 0), 1], ['Thermocline m', s => fmt(s.metrics.tcline, 0), 1]);
-  if (hp && ds.varsPresent.includes('salinity_psu')) cols.push(['Salinity max', s => fmt(s.metrics.smax, 2), 1]);
-  if (hc && ds.varsPresent.includes('oxygen_umol_kg')) cols.push(['O₂ min µmol/kg', s => fmt(s.metrics.o2min, 0), 1]);
-  if (hc && ds.varsPresent.includes('chlorophyll_mg_m3')) cols.push(['Chl max at m', s => fmt(s.metrics.chlmaxd, 0), 1]);
-  if (hp || hc) cols.push(['Measured to m', s => fmt(s.metrics.measuredTo, 0), 1]);
-  if (hb) cols.push(['Taxa nearby', s => s.nearBio ? `${fmtInt(s.nearBio.o.richness)} <span class="t-dim">${s.nearBio.km < 0.05 ? 'here' : fmt(s.nearBio.km, 1) + ' km'}</span>` : '–', 1]);
+  const ds = S.ds, hv = v => ds.varsPresent.includes(v), hb = ds.slots.biology.has;
+  const cols = [['ID', s => `<span class="tg"></span>${esc(s.id)}`], ['Type', s => esc(s.type)], ['Time UTC', s => fmtTime(s.time)], ['Lat', s => s.lat.toFixed(4), 1], ['Lon', s => s.lon.toFixed(4), 1], ['z floor m', s => s.floor > 0 ? fmtInt(s.floor) : '–', 1], ['Slope °', s => fmt(s.slope, 1), 1]];
+  if (hv('temperature_c')) cols.push(['SST °C', s => fmt(s.metrics.sst, 2), 1], ['MLD m', s => fmt(s.metrics.mld, 0), 1], ['z TC m', s => fmt(s.metrics.tcline, 0), 1]);
+  if (hv('salinity_psu')) cols.push(['S max', s => fmt(s.metrics.smax, 2), 1]);
+  if (hv('oxygen_umol_kg')) cols.push(['O₂ min', s => fmt(s.metrics.o2min, 0), 1]);
+  if (hv('chlorophyll_mg_m3')) cols.push(['z Chl max m', s => fmt(s.metrics.chlmaxd, 0), 1]);
+  if (ds.casts.length) cols.push(['z meas m', s => fmt(s.metrics.measuredTo, 0), 1]);
+  if (hb) cols.push(['Taxa', s => s.nearBio ? fmtInt(s.nearBio.o.richness) : '–', 1], ['Δ km', s => s.nearBio ? fmt(s.nearBio.km, 1) : '–', 1]);
   $('#st-table').innerHTML = `<thead><tr>${cols.map(c => `<th${c[2] ? ' class="n"' : ''}>${c[0]}</th>`).join('')}</tr></thead><tbody>${ds.stations.map(s => `<tr data-id="${esc(s.id)}" tabindex="0">${cols.map(c => `<td${c[2] ? ' class="n"' : ''}>${c[1](s)}</td>`).join('')}</tr>`).join('')}</tbody>`;
   markTable();
 }
-function markTable() { for (const tr of document.querySelectorAll('#st-table tbody tr')) { const i = S.sel.indexOf(tr.dataset.id); tr.classList.toggle('on', i >= 0); tr.style.setProperty('--c', i >= 0 ? SEL[i] : 'transparent'); tr.setAttribute('aria-selected', i >= 0); } }
+function markTable() { for (const tr of document.querySelectorAll('#st-table tbody tr')) { const i = S.sel.indexOf(tr.dataset.id); tr.classList.toggle('on', i >= 0); tr.querySelector('.tg').textContent = i >= 0 ? TAG[i] : ''; tr.setAttribute('aria-selected', i >= 0); } }
 
-/* ---------- linked detail: what every slot says at the selected station ------------ */
+/* ---------- per-station readout: every slot at the selected station ---------------- */
 function renderDetail() {
   const ds = S.ds, p = primary(), ids = S.selOrder;
-  $('#sel-head').innerHTML = ids.length ? ids.map(id => `<button type="button" class="chip" data-id="${esc(id)}" title="Remove from comparison"><i style="background:${SEL[S.sel.indexOf(id)]}"></i>${esc(id)}<span aria-hidden="true">×</span></button>`).join('') + '<span class="sel-hint">Compare up to three.</span>' : '<span class="sel-hint">Click a station in the scene or the table.</span>';
-  if (!p) { $('#linked').innerHTML = ''; $('#charts').innerHTML = ''; $('#readout').innerHTML = ''; $('#bio').innerHTML = ''; return; }
-  const row = (slot, html, from) => `<li class="${ds.slots[slot].has ? '' : 'none'}"><span class="num">${SLOT_BY_ID[slot].n}</span><div><span class="lk-n">${SLOT_BY_ID[slot].name}${from ? ` <span class="from">${from}</span>` : ''}</span><span class="lk-v">${html}</span></div></li>`;
-  const none = slot => `<span class="t-dim">${esc(ds.slots[slot].note || 'No data in this location.')}</span>`;
-  const src = k => { const n = p[k]; return n ? {m: n.o.metrics, from: n.o !== p ? `from ${esc(n.o.id)}, ${fmt(n.km, 1)} km away` : ''} : {m: {}, from: ''}; };
-  const ph_ = src('nearPhys'), ch_ = src('nearChem'), m = ph_.m, mc = ch_.m, phys = [], chem = [];
-  if (m.sst !== undefined) phys.push(`surface <b>${fmt(m.sst, 1)} °C</b>`); if (m.mld !== undefined) phys.push(`mixed layer <b>${fmt(m.mld, 0)} m</b>`);
-  if (m.tcline !== undefined) phys.push(`thermocline <b>${fmt(m.tcline, 0)} m</b> (${fmt(m.tgrad, 2)} °C/m)`); if (m.smax !== undefined) phys.push(`salinity max <b>${fmt(m.smax, 2)}</b> at ${fmt(m.smaxd, 0)} m`);
-  if (mc.o2min !== undefined) chem.push(`oxygen minimum <b>${fmt(mc.o2min, 0)} µmol/kg</b> at ${fmt(mc.o2mind, 0)} m`); if (mc.chlmax !== undefined) chem.push(`chlorophyll maximum <b>${fmt(mc.chlmax, 2)} mg/m³</b> at ${fmt(mc.chlmaxd, 0)} m`);
-  const cur = p.nearCur, bio = S.bioFocus ? {o: S.bioFocus, km: Math.hypot(S.bioFocus.x - p.x, S.bioFocus.y - p.y)} : p.nearBio;
-  $('#linked').innerHTML = `<h3>What each slot says at ${esc(p.id)}</h3><ol class="linked">
-    ${row('seafloor', Number.isNaN(p.floor) ? '<span class="t-dim">Outside the seafloor grid.</span>' : p.floor <= 0 ? `On land, ${fmtInt(-p.floor)} m above sea level` : `<b>${fmtInt(p.floor)} m</b> deep, slope <b>${fmt(p.slope, 0)}°</b>, relief ${fmtInt(p.relief)} m between neighbouring cells`)}
-    ${row('physics', !ds.slots.physics.has ? none('physics') : phys.length ? phys.join(', ') : '<span class="t-dim">No cast with temperature or salinity.</span>', ds.slots.physics.has && phys.length ? ph_.from : '')}
-    ${row('chemistry', !ds.slots.chemistry.has ? none('chemistry') : chem.length ? chem.join(', ') : '<span class="t-dim">Turbidity only; no oxygen or chlorophyll.</span>', ds.slots.chemistry.has && chem.length ? ch_.from : '')}
-    ${row('currents', !ds.slots.currents.has ? none('currents') : `<b>${fmt(cur.o.speed, 2)} m/s</b> toward ${compass((Math.atan2(cur.o.u, cur.o.v) * 180 / Math.PI + 360) % 360)} at ${fmtInt(cur.o.depth)} m`, ds.slots.currents.has ? `${fmt(cur.km, 1)} km away` : '')}
-    ${row('biology', !ds.slots.biology.has ? none('biology') : `<b>${plural(bio.o.richness, 'taxon', 'taxa')}</b>${Number.isNaN(bio.o.shannon) ? '' : `, diversity H′ <b>${fmt(bio.o.shannon, 2)}</b>`} in ${esc(bio.o.id)}`, ds.slots.biology.has ? (bio.km < 0.05 ? 'sampled here' : `${fmt(bio.km, 1)} km away`) : '')}
-    ${row('stations', `${esc(p.type)}, ${fmtTime(p.time)} UTC, ${fmtLat(p.lat)} ${fmtLon(p.lon)}${p.label ? `<span class="lk-note">${esc(p.label)}</span>` : ''}`)}</ol>`;
+  $('#sel-head').innerHTML = ids.length ? ids.map(id => `<button type="button" class="chip" data-id="${esc(id)}" title="Remove ${esc(id)}"><b>${TAG[S.sel.indexOf(id)]}</b>${esc(id)}<span aria-hidden="true">×</span></button>`).join('') : '<span class="na">Select a station in the scene or table (max 3).</span>';
+  if (!p) { for (const k of ['#linked', '#charts', '#readout', '#bio']) $(k).innerHTML = ''; return; }
+  const src = k => p[k] ? {m: p[k].o.metrics, from: p[k].o !== p ? `${esc(p[k].o.id)} @ ${fmt(p[k].km, 1)} km` : 'this station'} : {m: {}, from: '–'};
+  const ph = src('nearPhys'), ch = src('nearChem'), cur = p.nearCur, bio = S.bioFocus ? {o: S.bioFocus, km: Math.hypot(S.bioFocus.x - p.x, S.bioFocus.y - p.y)} : p.nearBio;
+  const block = (slot, rows, from) => { const sl = SLOT_BY_ID[slot], has = ds.slots[slot].has;
+    return `<tbody class="${has ? '' : 'off'}"><tr class="h"><th colspan="2"><span class="n">${sl.n}</span>${sl.name}${has && from ? `<span class="from">${from}</span>` : ''}</th></tr>${has ? rows.map(r => `<tr><td>${r[0]}</td><td class="n">${r[1]}</td></tr>`).join('') : `<tr><td colspan="2" class="na">${esc(ds.slots[slot].note || 'no data')}</td></tr>`}</tbody>`; };
+  const m = ph.m, mc = ch.m;
+  $('#linked').innerHTML = `<table class="ro">
+    ${block('seafloor', Number.isNaN(p.floor) ? [['z', 'outside grid']] : [['z floor', num(p.floor, 0, ' m')], ['Slope', num(p.slope, 1, '°')], ['Relief 3×3', num(p.relief, 0, ' m')]], '')}
+    ${block('physics', [['SST', num(m.sst, 2, ' °C')], ['MLD (ΔT 0.5 °C)', num(m.mld, 0, ' m')], ['Thermocline z', num(m.tcline, 0, ' m')], ['dT/dz max', num(m.tgrad, 3, ' °C/m')], ['S max', m.smax === undefined ? num() : `${fmt(m.smax, 3)} @ ${fmt(m.smaxd, 0)}<span class="u"> m</span>`]], ph.from)}
+    ${block('chemistry', [['O₂ min', mc.o2min === undefined ? num() : `${fmt(mc.o2min, 0)}<span class="u"> µmol/kg</span> @ ${fmt(mc.o2mind, 0)}<span class="u"> m</span>`], ['Chl max', mc.chlmax === undefined ? num() : `${fmt(mc.chlmax, 2)}<span class="u"> mg/m³</span> @ ${fmt(mc.chlmaxd, 0)}<span class="u"> m</span>`]], ch.from)}
+    ${block('currents', cur ? [['Speed', num(cur.o.speed, 2, ' m/s')], ['Heading', `${fmtInt((Math.atan2(cur.o.u, cur.o.v) * 180 / Math.PI + 360) % 360)}<span class="u">° (${compass((Math.atan2(cur.o.u, cur.o.v) * 180 / Math.PI + 360) % 360)})</span>`], ['z', num(cur.o.depth, 0, ' m')]] : [], cur ? `@ ${fmt(cur.km, 1)} km` : '')}
+    ${block('biology', bio ? [['Sample', esc(bio.o.id)], ['Taxa', fmtInt(bio.o.richness)], ["Shannon H'", num(bio.o.shannon, 2)]] : [], bio ? (bio.km < 0.05 ? 'this station' : `@ ${fmt(bio.km, 1)} km`) : '')}
+    ${block('stations', [['Type', esc(p.type)], ['Time UTC', fmtTime(p.time)], ['Lat, lon', `${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}`]], '')}
+  </table>${p.label ? `<p class="note">${esc(p.label)}</p>` : ''}`;
   renderCharts(); renderBio(ds.slots.biology.has ? bio : null);
 }
 
-/* ---------- profile charts (small multiples, one variable each) -------------------- */
+/* ---------- profile charts (one per field; A solid, B dashed, C dotted) ------------ */
 const CH = {W: 184, H: 232, l: 38, r: 10, t: 8, b: 24};
-function chartDepth() { let m = 0; for (const s of S.ds.casts) m = Math.max(m, s.prof.depth[s.prof.depth.length - 1]); return Math.min(S.win, Math.max(m, 10)); }
+function chartDepth() { let m = 0; for (const s of S.ds.casts) m = Math.max(m, s.prof.depth[s.prof.depth.length - 1]); return Math.max(m, 10); }
 const chartY = (d, dm) => { const f = Math.min(1.05, d / dm); return CH.t + (S.vscale === 'sqrt' ? Math.sqrt(f) : f) * (CH.H - CH.t - CH.b); };
 function renderCharts() {
   const ds = S.ds, vs = ds.varsPresent, sel = S.selOrder.map(id => ds.byId.get(id)).filter(s => s.prof), pw = CH.W - CH.l - CH.r, ph = CH.H - CH.t - CH.b;
-  if (!vs.length) { $('#charts').innerHTML = '<p class="empty">This location has no profiles. Add profiles.csv to fill slots 2 and 3.</p>'; $('#readout').innerHTML = ''; return; }
+  if (!vs.length) { $('#charts').innerHTML = '<p class="na">No profiles.csv in this location.</p>'; $('#readout').innerHTML = ''; return; }
   const dm = chartDepth(), Y = d => chartY(d, dm); let yt = '', lastY = -99;
   const ticks = S.vscale === 'sqrt' ? DEPTH_TICKS.filter(d => d <= dm) : Array.from({length: Math.floor(dm / niceStep(dm, 4) + 1e-6) + 1}, (_, i) => i * niceStep(dm, 4));
   for (const d of ticks) { if (Y(d) - lastY < 15) continue; lastY = Y(d); yt += `<line x1="${CH.l}" x2="${CH.l + pw}" y1="${Y(d)}" y2="${Y(d)}" class="grid"/><text x="${CH.l - 5}" y="${Y(d) + 3.5}" text-anchor="end">${fmtInt(d)}</text>`; }
-  $('#charts').innerHTML = (sel.length ? '' : '<p class="empty">The selected station has no cast. Grey lines show every cast in this location.</p>') + vs.map(v => {
+  $('#charts').innerHTML = (sel.length ? '' : '<p class="na">Selected station has no cast. Grey: all casts.</p>') + vs.map(v => {
     let [lo, hi] = varRange(v); const pad = (hi - lo) * 0.06; lo -= pad; hi += pad; const X = x => CH.l + (x - lo) / (hi - lo) * pw, V = VARS[v];
     const paths = s => { const a = s.prof.vars[v]; if (!a) return ['', '']; const d = s.prof.depth, f = s.prof.flag; let me = '', ex = '', px = null, py = null, pen = false;
       for (let i = 0; i < a.length; i++) { if (Number.isNaN(a[i])) continue; const x = X(a[i]).toFixed(1), y = Y(d[i]).toFixed(1);
         if (px !== null) { if (f[i] === 1) { ex += `M${px} ${py}L${x} ${y}`; pen = false; } else { me += pen ? `L${x} ${y}` : `M${px} ${py}L${x} ${y}`; pen = true; } }
-        px = x; py = y; if (d[i] > dm) break; }
+        px = x; py = y; }
       return [me, ex]; };
     const ctx = ds.casts.filter(s => !S.sel.includes(s.id)).map(s => { const [me, ex] = paths(s); return `<path d="${me}${ex}" class="ctx"/>`; }).join('');
-    const lines = sel.map(s => { const [me, ex] = paths(s), c = SEL[S.sel.indexOf(s.id)]; return `<path d="${ex}" class="ext"/><path d="${me}" class="ln" stroke="${c}"/>`; }).join('');
+    const lines = sel.map(s => { const [me, ex] = paths(s), k = S.sel.indexOf(s.id); return `<path d="${ex}" class="ext"/><path d="${me}" class="ln"${DASH[k] ? ` stroke-dasharray="${DASH[k]}"` : ''}/>`; }).join('');
     const xs = niceStep(hi - lo, 3); let xt = ''; for (let x = Math.ceil(lo / xs) * xs; x <= hi + 1e-9; x += xs) xt += `<line x1="${X(x)}" x2="${X(x)}" y1="${CH.t + ph}" y2="${CH.t + ph + 4}" class="axis"/><text x="${X(x)}" y="${CH.t + ph + 15}" text-anchor="middle">${+x.toFixed(4)}</text>`;
-    return `<figure class="chart"><figcaption><span class="sw" style="background:${V.hue}"></span>${V.label} <span class="unit">${V.unit}</span></figcaption>
+    return `<figure class="chart${v === S.field ? ' cur' : ''}"><figcaption>${V.short} <span class="u">${V.unit}</span></figcaption>
       <svg viewBox="0 0 ${CH.W} ${CH.H}" role="img" aria-label="${V.label} against depth in metres for the selected stations"><defs><clipPath id="cp-${v}"><rect x="${CH.l}" y="${CH.t}" width="${pw}" height="${ph}"/></clipPath></defs>
       ${yt}${xt}<line x1="${CH.l}" x2="${CH.l}" y1="${CH.t}" y2="${CH.t + ph}" class="axis"/><line x1="${CH.l}" x2="${CH.l + pw}" y1="${CH.t + ph}" y2="${CH.t + ph}" class="axis"/>
       <g clip-path="url(#cp-${v})">${ctx}${lines}</g><line class="xh" x1="${CH.l}" x2="${CH.l + pw}" y1="0" y2="0" visibility="hidden"/></svg></figure>`;
@@ -201,7 +194,7 @@ function setHoverDepth(d) {
   for (const l of document.querySelectorAll('#charts .xh')) { l.setAttribute('y1', y); l.setAttribute('y2', y); l.setAttribute('visibility', d === null ? 'hidden' : 'visible'); }
   const sel = S.selOrder.map(id => ds.byId.get(id)).filter(s => s.prof), vs = ds.varsPresent;
   if (!sel.length || !vs.length) { $('#readout').innerHTML = ''; return; }
-  $('#readout').innerHTML = `<table><thead><tr><th>${d === null ? 'Hover a chart to read values' : `At ${fmtInt(d)} m`}</th>${vs.map(v => `<th class="n">${VARS[v].short} <span class="unit">${VARS[v].unit}</span></th>`).join('')}</tr></thead><tbody>${sel.map(s => `<tr><td><i style="background:${SEL[S.sel.indexOf(s.id)]}"></i>${esc(s.id)}</td>${vs.map(v => `<td class="n">${d === null || !s.prof.vars[v] ? '–' : fmt(interpAt(s.prof.depth, s.prof.vars[v], d), VARS[v].dec)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  $('#readout').innerHTML = `<table><thead><tr><th>${d === null ? 'z (hover chart)' : `z ${fmtInt(d)} m`}</th>${vs.map(v => `<th class="n">${VARS[v].short} <span class="u">${VARS[v].unit}</span></th>`).join('')}</tr></thead><tbody>${sel.map(s => `<tr><td><b class="tg">${TAG[S.sel.indexOf(s.id)]}</b>${esc(s.id)}</td>${vs.map(v => `<td class="n">${d === null || !s.prof.vars[v] ? '–' : fmt(interpAt(s.prof.depth, s.prof.vars[v], d), VARS[v].dec)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 }
 function onChartMove(e) {
   const svg = e.target.closest('svg'); if (!svg) { if (S.hoverDepth !== null) setHoverDepth(null); return; }
@@ -209,15 +202,13 @@ function onChartMove(e) {
   setHoverDepth(f >= 0 && f <= 1 ? d : null);
 }
 
-/* ---------- biology panel ---------------------------------------------------------- */
+/* ---------- biology: top taxa table ------------------------------------------------ */
 function renderBio(link) {
-  if (!link) { $('#bio').innerHTML = ''; return; } const b = link.o, top = b.taxa.slice(0, 8), max = top[0] ? top[0].value : 1;
-  const unit = b.valueType === 'reads' ? 'reads' : b.valueType === 'cover_pct' ? '% cover' : b.quant ? 'count' : '';
-  $('#bio').innerHTML = `<h3>Biology in ${esc(b.id)}</h3>
-    <p class="bio-meta">${esc(b.method || 'Sample')} at ${fmtInt(b.depth)} m, ${link.km < 0.05 ? 'at this station' : fmt(link.km, 1) + ' km from this station'}${b.nearCast ? `. Nearest cast: ${esc(b.nearCast.o.id)} (${fmt(b.nearCast.km, 1)} km).` : '.'}</p>
-    <div class="stats"><div><b>${fmtInt(b.richness)}</b><span>taxa</span></div>${Number.isNaN(b.shannon) ? '' : `<div><b>${fmt(b.shannon, 2)}</b><span>diversity H′</span></div>`}${b.quant ? `<div><b>${fmtInt(b.total)}</b><span>${unit || 'total'}</span></div>` : ''}</div>
-    ${b.quant ? `<ul class="bars" aria-label="Most abundant taxa">${top.map(t => `<li title="${esc(t.group)}"><span class="bn"><em>${esc(t.name)}</em></span><span class="bb"><i style="width:${Math.max(2, t.value / max * 100)}%"></i></span><span class="bv">${fmt(t.value / b.total * 100, 0)}%</span></li>`).join('')}</ul>${b.taxa.length > 8 ? `<p class="more">and ${plural(b.taxa.length - 8, 'more taxon', 'more taxa')}</p>` : ''}` : `<p class="taxa-list">${b.taxa.slice(0, 30).map(t => `<em>${esc(t.name)}</em>`).join(', ')}${b.taxa.length > 30 ? '…' : ''}</p>`}
-    <p class="groups">${b.groups.map(g => `<span>${esc(g[0])} <b>${g[1]}</b></span>`).join('')}</p>`;
+  if (!link) { $('#bio').innerHTML = ''; return; } const b = link.o, top = b.taxa.slice(0, 10);
+  const unit = b.valueType === 'reads' ? 'reads' : b.valueType === 'cover_pct' ? '% cover' : b.quant ? 'n' : '';
+  $('#bio').innerHTML = `<h3>${esc(b.id)} <span class="from">${esc(b.method || 'sample')}, z ${fmtInt(b.depth)} m${b.nearCast ? `, cast ${esc(b.nearCast.o.id)} @ ${fmt(b.nearCast.km, 1)} km` : ''}</span></h3>
+    <table class="ro taxa"><thead><tr><th>Taxon</th><th>Group</th>${b.quant ? `<th class="n">${unit}</th><th class="n">%</th>` : ''}</tr></thead><tbody>${top.map(t => `<tr><td><em>${esc(t.name)}</em></td><td>${esc(t.group)}</td>${b.quant ? `<td class="n">${fmtInt(t.value)}</td><td class="n">${fmt(t.value / b.total * 100, 1)}</td>` : ''}</tr>`).join('')}</tbody></table>
+    ${b.taxa.length > 10 ? `<p class="na">+${fmtInt(b.taxa.length - 10)} more taxa</p>` : ''}`;
 }
 
 /* ---------- loading a location from files ------------------------------------------ */
@@ -347,12 +338,12 @@ async function init() {
   const builtin = JSON.parse($('#builtin').textContent);
   for (const key of Object.keys(builtin)) { const {ds, report} = buildDataset(new Map(Object.entries(builtin[key])), key); if (ds) S.entries.push({key: 'builtin:' + key, builtin: true, ds, report}); }
   initScene(); renderMenu(); renderFormat(); setDataset(S.entries[0]);
-  if (SELARAS_SITE) { $('#example-dl').innerHTML = '<p class="t-dim">New here? <button type="button" class="btn sm" id="btn-example">Download an example folder (.zip)</button> to see every file filled in. It holds generated test numbers, not real data.</p>';
+  if (SELARAS_SITE) { $('#example-dl').innerHTML = '<p class="na"><button type="button" class="btn" id="btn-example">Example .zip</button> synthetic, all six slots filled</p>';
     $('#btn-example').addEventListener('click', () => { const {key, blob} = exampleZip(builtin), a = document.createElement('a'), url = URL.createObjectURL(blob); a.href = url; a.download = key + '.zip'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000); }); }
   $('#ds-select').addEventListener('change', e => { const en = S.entries.find(x => x.key === e.target.value); if (en) setDataset(en); });
   $('#slot-list').addEventListener('change', onSlotInput); $('#slot-list').addEventListener('click', onSlotInput);
-  $('#tools').addEventListener('click', onTools);
-  $('#stories').addEventListener('click', e => { const b = e.target.closest('button[data-story]'); if (b) applyStory(+b.dataset.story); });
+  $('#tools').addEventListener('click', onTools); $('#tools').addEventListener('change', onTools);
+  $('#view-select').addEventListener('change', e => applyStory(+e.target.value));
   const pickRow = e => { const tr = e.target.closest('tr[data-id]'); if (tr && (e.type === 'click' || e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleSelect(tr.dataset.id); } };
   $('#st-table').addEventListener('click', pickRow); $('#st-table').addEventListener('keydown', pickRow);
   $('#sel-head').addEventListener('click', e => { const b = e.target.closest('.chip'); if (b) toggleSelect(b.dataset.id); });

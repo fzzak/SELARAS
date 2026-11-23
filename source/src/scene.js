@@ -4,34 +4,35 @@
    ===================================================================================== */
 const $ = s => document.querySelector(s);
 const HWATER = 0.62;                                   // scene height of the water column
-const SEL = ['#3987e5', '#d95926', '#199e70'];         // up to three compared stations
-const INK = '#eef1f4', INK2 = '#b4bdc8', INK3 = '#7d8794', BG = '#081420';
-const GREY = [128, 136, 147];                          // extended (not measured) sections
+const ACC = '#5cc8f0';                                 // the one accent: selection and focus
+const SEL = [ACC, ACC, ACC];                           // compared stations share the accent; told apart by tag and dash
+const TAG = ['A', 'B', 'C'], DASH = ['', '5 3', '1.5 2.5'];
+const INK = '#e4e7ea', INK2 = '#a4abb3', INK3 = '#6d757e', BG = '#0e1013';
+const GREY = [84, 90, 97];                          // extended (not measured) sections
 const DEPTH_TICKS = [0, 10, 25, 50, 100, 150, 200, 300, 500, 750, 1000, 1500, 2000, 3000, 4000, 5000, 6000, 8000, 10000];
 
 const S = {
   entries: [], cur: null, ds: null, k: 1,
-  show: {}, floorColor: 'depth', vars: {physics: 'temperature_c', chemistry: 'oxygen_umol_kg'},
-  surf: {physics: {on: false, value: 20}, chemistry: {on: false, value: 100}}, surfInfo: {},
+  show: {}, floorColor: 'depth', field: 'temperature_c', iso: {on: false, value: 20}, surfInfo: null,
   win: 1000, vscale: 'sqrt', track: true, labels: false, zoom: 1,
   sel: [null, null, null], selOrder: [], bioFocus: null, story: -1, hover: null, hoverDepth: null, picks: [], cols: [], curPts: [],
 };
 let R = null, ovCtx = null, dpr = 1, drawQueued = false;
 
+// One scale for every measured field (dark slate to cyan to near-white); the seafloor is neutral grey relief.
+const FIELD = makeRamp([[0, '#1b2a35'], [0.35, '#1f5f7a'], [0.7, '#4fb3d9'], [1, '#e8f7fd']]);
 const RAMP = {
-  depth: makeRamp([[0, '#d3e5fb'], [0.1, '#9ec5f4'], [0.28, '#5598e7'], [0.5, '#256abf'], [0.75, '#104281'], [1, '#0b2c5a']]),
-  land: makeRamp([[0, '#6f6a59'], [1, '#cfc8ad']]),
-  slope: makeRamp([[0, '#0f2f5c'], [0.45, '#3987e5'], [1, '#eaf2fd']]),
-  speed: makeRamp([[0, '#5d6672'], [0.5, '#c9c2ad'], [1, '#fff8e3']]), bio: hueRamp('#d55181'),
+  depth: makeRamp([[0, '#8d949b'], [0.5, '#5d646b'], [1, '#30353a']]),
+  land: makeRamp([[0, '#3a3d40'], [1, '#585c60']]),
+  slope: makeRamp([[0, '#30353a'], [1, '#c9ced3']]),
 };
-for (const v of VAR_KEYS) RAMP[v] = hueRamp(VARS[v].hue);
 const rampCss = (ramp, n = 9) => `linear-gradient(90deg, ${Array.from({length: n}, (_, i) => rgbCss(ramp(i / (n - 1)))).join(',')})`;
 
 /* ---------- world -> scene --------------------------------------------------------- */
 const sx = xkm => xkm * S.k, sz = ykm => -ykm * S.k;
 function sy(depth) {                                   // depth in metres, positive down; negative = land
   if (depth < 0) { const f = -depth / S.ds.maxDepth; return HWATER * 0.3 * (S.vscale === 'sqrt' ? Math.sqrt(f) : f * 3); }
-  const f = depth / S.win; return -HWATER * (S.vscale === 'sqrt' ? Math.sqrt(f) : f);
+  const f = depth / S.win; return -HWATER * (S.vscale === 'sqrt' ? Math.sqrt(f) : f);         // S.win = deepest data in the location
 }
 function varRange(v) {
   let lo = Infinity, hi = -Infinity;
@@ -62,7 +63,7 @@ function buildFloor() {
     if (ny_ < 0) { nx_ = -nx_; ny_ = -ny_; nz_ = -nz_; }
     const l = Math.hypot(nx_, ny_, nz_) || 1; nor[p * 3] = nx_ / l; nor[p * 3 + 1] = ny_ / l; nor[p * 3 + 2] = nz_ / l;
     let rgb;
-    if (S.floorColor === 'slope') { const sl = Math.atan(Math.hypot((el[b] - el[a]) / ((i1 - i0) * mx), (el[d] - el[c]) / ((j1 - j0) * my))) * 180 / Math.PI; rgb = RAMP.slope(sl / 30); }
+    if (S.floorColor === 'slope') { const sl = Math.atan(Math.hypot((el[b] - el[a]) / ((i1 - i0) * mx), (el[d] - el[c]) / ((j1 - j0) * my))) * 180 / Math.PI; rgb = RAMP.slope(Math.min(1, sl / 30)); }
     else rgb = e >= 0 ? RAMP.land(e / Math.max(50, g.max)) : RAMP.depth(Math.pow(Math.min(1, -e / cd), 0.6));
     col[p * 4] = rgb[0]; col[p * 4 + 1] = rgb[1]; col[p * 4 + 2] = rgb[2]; col[p * 4 + 3] = 255;
   }
@@ -75,53 +76,47 @@ function buildFloor() {
   R.setMesh('floor', {pos, col, nor, idx: idx.subarray(0, q), lit: true});
 }
 
+function fieldVisible() { const v = S.field; return VARS[v] && S.ds.varsPresent.includes(v) && visibleSlot(VARS[v].slot); }
 function buildColumns() {
-  S.cols = [];
-  const both = visibleSlot('physics') && visibleSlot('chemistry');
-  for (const slot of ['physics', 'chemistry']) {
-    const name = 'col-' + slot; if (!visibleSlot(slot)) { if (R) R.removeMesh(name); continue; }
-    const v = S.vars[slot], [lo, hi] = varRange(v), ramp = RAMP[v], off = both ? (slot === 'physics' ? -0.011 : 0.011) : 0;
-    const P = [], C = [], I = []; let nv = 0;
-    for (const s of S.ds.casts) {
-      const a = s.prof.vars[v]; if (!a) continue; const d = s.prof.depth, f = s.prof.flag, w = S.sel.includes(s.id) ? 0.0115 : 0.0072;
-      const x = sx(s.x) + off, z = sz(s.y); let prev = -1; const lv = [];
-      for (let i = 0; i < a.length; i++) {
-        if (Number.isNaN(a[i])) continue; if (d[i] > S.win * 1.05 && prev >= 0) break;
-        const y = sy(d[i]), c = f[i] === 1 ? GREY : ramp((a[i] - lo) / (hi - lo));
-        P.push(x - w, y, z - w, x + w, y, z - w, x + w, y, z + w, x - w, y, z + w);
-        for (let k = 0; k < 4; k++) C.push(c[0], c[1], c[2], 255);
-        if (prev >= 0) for (let k = 0; k < 4; k++) { const k2 = (k + 1) % 4; I.push(prev + k, prev + k2, nv + k2, prev + k, nv + k2, nv + k); }
-        prev = nv; nv += 4; lv.push(i);
-      }
-      if (lv.length) S.cols.push({s, slot, v, x, z, lv});
+  S.cols = []; if (R) { R.removeMesh('col-physics'); R.removeMesh('col-chemistry'); }
+  if (!fieldVisible()) { if (R) R.removeMesh('col'); return; }
+  const v = S.field, [lo, hi] = varRange(v), P = [], C = [], I = []; let nv = 0;
+  for (const s of S.ds.casts) {
+    const a = s.prof.vars[v]; if (!a) continue; const d = s.prof.depth, f = s.prof.flag, w = S.sel.includes(s.id) ? 0.0105 : 0.0068;
+    const x = sx(s.x), z = sz(s.y); let prev = -1; const lv = [];
+    for (let i = 0; i < a.length; i++) {
+      if (Number.isNaN(a[i])) continue;
+      const y = sy(d[i]), c = f[i] === 1 ? GREY : FIELD((a[i] - lo) / (hi - lo));
+      P.push(x - w, y, z - w, x + w, y, z - w, x + w, y, z + w, x - w, y, z + w);
+      for (let k = 0; k < 4; k++) C.push(c[0], c[1], c[2], 255);
+      if (prev >= 0) for (let k = 0; k < 4; k++) { const k2 = (k + 1) % 4; I.push(prev + k, prev + k2, nv + k2, prev + k, nv + k2, nv + k); }
+      prev = nv; nv += 4; lv.push(i);
     }
-    if (R) R.setMesh(name, {pos: new Float32Array(P), col: new Uint8Array(C), idx: nv > 65535 ? new Uint32Array(I) : new Uint16Array(I)});
+    if (lv.length) S.cols.push({s, v, x, z, lv});
   }
+  if (R) R.setMesh('col', {pos: new Float32Array(P), col: new Uint8Array(C), idx: nv > 65535 ? new Uint32Array(I) : new Uint16Array(I)});
 }
 
 function buildSurfaces() {
-  for (const slot of ['physics', 'chemistry']) {
-    const name = 'surf-' + slot, cfg = S.surf[slot]; S.surfInfo[slot] = null;
-    if (!visibleSlot(slot) || !cfg.on) { if (R) R.removeMesh(name); continue; }
-    const v = S.vars[slot], pts = [];
-    for (const s of S.ds.casts) { const a = s.prof.vars[v]; if (!a) continue; const d = crossDepth(s.prof.depth, a, cfg.value, s.prof.flag); if (!Number.isNaN(d)) pts.push({s, x: s.x, y: s.y, d}); }
-    const info = S.surfInfo[slot] = {v, value: cfg.value, n: pts.length, pts, min: Math.min(...pts.map(p => p.d)), max: Math.max(...pts.map(p => p.d))};
-    if (pts.length < 3) { if (R) R.removeMesh(name); continue; }
-    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, nnMax = 0;
-    for (const p of pts) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y);
-      let nn = Infinity; for (const q of pts) if (q !== p) nn = Math.min(nn, Math.hypot(p.x - q.x, p.y - q.y)); nnMax = Math.max(nnMax, nn); }
-    const rad = Math.max(nnMax * 0.75, Math.hypot(x1 - x0, y1 - y0) * 0.06), pad = rad * 0.9; x0 -= pad; x1 += pad; y0 -= pad; y1 += pad;
-    const N = 60, pos = new Float32Array(N * N * 3), col = new Uint8Array(N * N * 4), ok = new Uint8Array(N * N);
-    const h = hex2rgb(VARS[v].hue), light = mix(h, [255, 255, 255], 0.55), dark = mix(h, [10, 14, 20], 0.35), span = (info.max - info.min) || 1;
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-      const x = x0 + (x1 - x0) * i / (N - 1), y = y0 + (y1 - y0) * j / (N - 1); let sw = 0, sd = 0, near = Infinity;
-      for (const p of pts) { const r = Math.hypot(x - p.x, y - p.y); near = Math.min(near, r); const w = 1 / (r * r + 0.01 * rad * rad); sw += w; sd += w * p.d; }
-      const d = sd / sw, p = j * N + i, c = mix(light, dark, (d - info.min) / span), fade = Math.max(0, Math.min(1, (rad - near) / (rad * 0.3))); ok[p] = near <= rad ? 1 : 0;
-      pos[p * 3] = sx(x); pos[p * 3 + 1] = sy(d); pos[p * 3 + 2] = sz(y); col[p * 4] = c[0]; col[p * 4 + 1] = c[1]; col[p * 4 + 2] = c[2]; col[p * 4 + 3] = 165 * fade;
-    }
-    const idx = []; for (let j = 0; j < N - 1; j++) for (let i = 0; i < N - 1; i++) { const a = j * N + i, b = a + 1, c = a + N, d = c + 1; if (ok[a] && ok[b] && ok[c] && ok[d]) idx.push(a, b, c, b, d, c); }
-    if (R) R.setMesh(name, {pos, col, idx: new Uint16Array(idx), blend: true, order: slot === 'physics' ? 1 : 2});
+  S.surfInfo = null; if (R) { R.removeMesh('surf-physics'); R.removeMesh('surf-chemistry'); }
+  if (!fieldVisible() || !S.iso.on) { if (R) R.removeMesh('surf'); return; }
+  const v = S.field, pts = [];
+  for (const s of S.ds.casts) { const a = s.prof.vars[v]; if (!a) continue; const d = crossDepth(s.prof.depth, a, S.iso.value, s.prof.flag); if (!Number.isNaN(d)) pts.push({s, x: s.x, y: s.y, d}); }
+  const info = S.surfInfo = {v, value: S.iso.value, n: pts.length, pts, min: Math.min(...pts.map(p => p.d)), max: Math.max(...pts.map(p => p.d))};
+  if (pts.length < 3) { if (R) R.removeMesh('surf'); return; }
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, nnMax = 0;
+  for (const p of pts) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y);
+    let nn = Infinity; for (const q of pts) if (q !== p) nn = Math.min(nn, Math.hypot(p.x - q.x, p.y - q.y)); nnMax = Math.max(nnMax, nn); }
+  const rad = Math.max(nnMax * 0.75, Math.hypot(x1 - x0, y1 - y0) * 0.06), pad = rad * 0.9; x0 -= pad; x1 += pad; y0 -= pad; y1 += pad;
+  const N = 60, pos = new Float32Array(N * N * 3), col = new Uint8Array(N * N * 4), ok = new Uint8Array(N * N), span = (info.max - info.min) || 1;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const x = x0 + (x1 - x0) * i / (N - 1), y = y0 + (y1 - y0) * j / (N - 1); let sw = 0, sd = 0, near = Infinity;
+    for (const p of pts) { const r = Math.hypot(x - p.x, y - p.y); near = Math.min(near, r); const w = 1 / (r * r + 0.01 * rad * rad); sw += w; sd += w * p.d; }
+    const d = sd / sw, p = j * N + i, g = 205 - 90 * (d - info.min) / span, fade = Math.max(0, Math.min(1, (rad - near) / (rad * 0.3))); ok[p] = near <= rad ? 1 : 0;
+    pos[p * 3] = sx(x); pos[p * 3 + 1] = sy(d); pos[p * 3 + 2] = sz(y); col[p * 4] = g; col[p * 4 + 1] = g; col[p * 4 + 2] = g; col[p * 4 + 3] = 120 * fade;
   }
+  const idx = []; for (let j = 0; j < N - 1; j++) for (let i = 0; i < N - 1; i++) { const a = j * N + i, b = a + 1, c = a + N, d = c + 1; if (ok[a] && ok[b] && ok[c] && ok[d]) idx.push(a, b, c, b, d, c); }
+  if (R) R.setMesh('surf', {pos, col, idx: new Uint16Array(idx), blend: true, order: 1});
 }
 
 function buildCurrents() {
@@ -131,7 +126,7 @@ function buildCurrents() {
   const P = new Float32Array(list.length * 18), C = new Uint8Array(list.length * 24), I = new (list.length * 6 > 65535 ? Uint32Array : Uint16Array)(list.length * 6);
   list.forEach((c, n) => {
     const L = Math.max(0.014, c.speed / vmax * 0.105), dx = c.u / c.speed, dz = -c.v / c.speed, hw = Math.max(0.0045, L * 0.16);
-    const x = sx(c.x), y = sy(c.depth), z = sz(c.y), tx = x - dx * L / 2, tz = z - dz * L / 2, hx = x + dx * L / 2, hz = z + dz * L / 2, col = RAMP.speed(c.speed / vmax), o = n * 18;
+    const x = sx(c.x), y = sy(c.depth), z = sz(c.y), tx = x - dx * L / 2, tz = z - dz * L / 2, hx = x + dx * L / 2, hz = z + dz * L / 2, gv = 120 + 125 * c.speed / vmax, col = [gv, gv, gv], o = n * 18;
     P.set([tx - dz * hw, y, tz + dx * hw, tx + dz * hw, y, tz - dx * hw, hx, y, hz, tx, y + hw, tz, tx, y - hw, tz, hx, y, hz], o);
     for (let k = 0; k < 6; k++) C.set([col[0], col[1], col[2], 255], n * 24 + k * 4);
     for (let k = 0; k < 6; k++) I[n * 6 + k] = n * 6 + k;
@@ -157,13 +152,13 @@ function marker(ctx, shape, x, y, r, fill, stroke, lw = 1.2) {
   ctx.fillStyle = fill; ctx.fill(); if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
 }
 function label(ctx, text, x, y, color = INK, align = 'left') {
-  ctx.textAlign = align; ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(8,20,32,.88)'; ctx.lineJoin = 'round'; ctx.strokeText(text, x, y); ctx.fillStyle = color; ctx.fillText(text, x, y);
+  ctx.textAlign = align; ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(14,16,19,.9)'; ctx.lineJoin = 'round'; ctx.strokeText(text, x, y); ctx.fillStyle = color; ctx.fillText(text, x, y);
 }
 function niceStep(range, target) { const raw = range / target, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p; return (f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10) * p; }
 
 function drawOverlay() {
   const ctx = ovCtx, ds = S.ds; if (!ctx || !ds || !R) return; const [W, Hh] = R.size;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, Hh); ctx.font = '11px "IBM Plex Sans", system-ui, sans-serif'; ctx.textBaseline = 'middle';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, Hh); ctx.font = '10.5px "IBM Plex Mono", ui-monospace, monospace'; ctx.textBaseline = 'middle';
   const ax = ds.halfX * S.k, az = ds.halfY * S.k, P = (x, y, z) => R.project(x, y, z);
   const line = (a, b, style, lw = 1, dash) => { if (!a[2] || !b[2]) return; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.strokeStyle = style; ctx.lineWidth = lw; ctx.setLineDash(dash || []); ctx.stroke(); ctx.setLineDash([]); };
   // frame: sea surface, window floor, verticals
@@ -185,21 +180,21 @@ function drawOverlay() {
   }
   const picks = S.picks = [];
   // ship track
-  if (visibleSlot('stations') && S.track && ds.track.length > 1) { ctx.beginPath(); let pen = false; for (const t of ds.track) { const p = P(sx(t.x), 0, sz(t.y)); if (!p[2]) { pen = false; continue; } ctx[pen ? 'lineTo' : 'moveTo'](p[0], p[1]); pen = true; } ctx.strokeStyle = 'rgba(239,230,207,.5)'; ctx.lineWidth = 1.2; ctx.setLineDash([4, 3]); ctx.stroke(); ctx.setLineDash([]); }
+  if (visibleSlot('stations') && S.track && ds.track.length > 1) { ctx.beginPath(); let pen = false; for (const t of ds.track) { const p = P(sx(t.x), 0, sz(t.y)); if (!p[2]) { pen = false; continue; } ctx[pen ? 'lineTo' : 'moveTo'](p[0], p[1]); pen = true; } ctx.strokeStyle = 'rgba(228,231,234,.35)'; ctx.lineWidth = 1; ctx.setLineDash([4, 3]); ctx.stroke(); ctx.setLineDash([]); }
   // where each cast meets an interpolated surface
-  for (const slot of ['physics', 'chemistry']) { const info = S.surfInfo[slot]; if (!info || !visibleSlot(slot)) continue; for (const q of info.pts) { if (q.d > S.win) continue; const p = P(sx(q.x), sy(q.d), sz(q.y)); if (!p[2]) continue; marker(ctx, 'circle', p[0], p[1], 3, '#fff', rgbCss(hex2rgb(VARS[info.v].hue)), 1.5); picks.push({x: p[0], y: p[1], r: 5, kind: 'cross', ref: q, info}); } }
+  { const info = S.surfInfo; if (info && fieldVisible()) for (const q of info.pts) { const p = P(sx(q.x), sy(q.d), sz(q.y)); if (!p[2]) continue; marker(ctx, 'circle', p[0], p[1], 2.6, '#e4e7ea', 'rgba(14,16,19,.9)', 1); picks.push({x: p[0], y: p[1], r: 5, kind: 'cross', ref: q, info}); } }
   // biology samples
   if (visibleSlot('biology')) { const rmax = Math.max(...ds.samples.map(b => b.richness), 1), hmax = Math.max(...ds.samples.map(b => b.shannon || 0), 0.001);
-    for (const b of ds.samples) { if (b.depth > S.win) continue; const p = P(sx(b.x), sy(b.depth), sz(b.y)), top = P(sx(b.x), 0, sz(b.y)); if (!p[2]) continue; line(top, p, 'rgba(213,81,129,.55)', 1);
-      const r = 4 + 9 * Math.sqrt(b.richness / rmax), c = RAMP.bio(Number.isNaN(b.shannon) ? 0.5 : 0.2 + 0.8 * b.shannon / hmax);
-      marker(ctx, 'circle', p[0], p[1], r, rgbCss(c), S.bioFocus === b ? '#fff' : 'rgba(10,14,19,.9)', S.bioFocus === b ? 2 : 1.2); picks.push({x: p[0], y: p[1], r, kind: 'bio', ref: b}); } }
+    for (const b of ds.samples) { if (b.depth > S.win) continue; const p = P(sx(b.x), sy(b.depth), sz(b.y)), top = P(sx(b.x), 0, sz(b.y)); if (!p[2]) continue; line(top, p, 'rgba(228,231,234,.22)', 1);
+      const r = 3.5 + 9 * Math.sqrt(b.richness / rmax), foc = S.bioFocus === b;
+      ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 6.2832); ctx.fillStyle = 'rgba(228,231,234,.08)'; ctx.fill(); ctx.strokeStyle = foc ? ACC : 'rgba(228,231,234,.7)'; ctx.lineWidth = foc ? 1.8 : 1; ctx.stroke();
+      picks.push({x: p[0], y: p[1], r, kind: 'bio', ref: b}); } }
   // stations
   if (visibleSlot('stations')) for (const s of ds.stations) {
     const p = P(sx(s.x), 0, sz(s.y)); if (!p[2]) continue; const si = S.sel.indexOf(s.id), hov = S.hover && S.hover.kind === 'station' && S.hover.ref === s;
-    if (si >= 0) { const fl = Number.isNaN(s.floor) ? S.win : Math.min(Math.max(s.floor, 0), S.win), q = P(sx(s.x), sy(fl), sz(s.y)); line(p, q, SEL[si], 1, [2, 3]); }
-    marker(ctx, shapeOf(s.type), p[0], p[1], si >= 0 ? 6 : 4.4, si >= 0 ? SEL[si] : '#efe6cf', 'rgba(10,14,19,.95)');
-    if (si >= 0) { ctx.beginPath(); ctx.arc(p[0], p[1], 10.5, 0, 6.2832); ctx.strokeStyle = SEL[si]; ctx.lineWidth = 1.6; ctx.stroke(); }
-    if (si >= 0 || hov || S.labels) label(ctx, s.id, p[0] + 13, p[1] - 9, si >= 0 || hov ? INK : INK2);
+    if (si >= 0) { const fl = Number.isNaN(s.floor) ? S.win : Math.min(Math.max(s.floor, 0), S.win), q = P(sx(s.x), sy(fl), sz(s.y)); line(p, q, ACC, 1, [2, 3]); }
+    marker(ctx, shapeOf(s.type), p[0], p[1], si >= 0 ? 5.2 : 4, si >= 0 ? ACC : '#c3c8cd', 'rgba(14,16,19,.95)');
+    if (si >= 0 || hov || S.labels) label(ctx, si >= 0 ? `${TAG[si]}  ${s.id}` : s.id, p[0] + 10, p[1] - 8, si >= 0 ? ACC : hov ? INK : INK2);
     picks.push({x: p[0], y: p[1], r: 8, kind: 'station', ref: s});
   }
   const north = P(0, 0, -az), c0 = P(0, 0, 0); if (north[2] && c0[2]) { const dx = north[0] - c0[0], dy = north[1] - c0[1], l = Math.hypot(dx, dy) || 1; label(ctx, 'N', north[0] + dx / l * 14, north[1] + dy / l * 14, INK2, 'center'); }
@@ -213,14 +208,14 @@ function pickAt(mx, my) {
   for (const p of S.picks) { const d = Math.hypot(p.x - mx, p.y - my); if (d <= p.r + 4 && d - p.r < bd) { bd = d - p.r; best = p; } }
   if (best) return best; bd = 9;
   for (const c of S.cols) { const d = c.s.prof.depth, st = Math.max(1, Math.ceil(c.lv.length / 250));
-    for (let k = 0; k < c.lv.length; k += st) { const i = c.lv[k]; if (d[i] > S.win) break; const p = R.project(c.x, sy(d[i]), c.z); if (!p[2]) continue; const q = Math.hypot(p[0] - mx, p[1] - my); if (q < bd) { bd = q; best = {x: p[0], y: p[1], kind: 'prof', ref: c.s, i, v: c.v}; } } }
+    for (let k = 0; k < c.lv.length; k += st) { const i = c.lv[k]; const p = R.project(c.x, sy(d[i]), c.z); if (!p[2]) continue; const q = Math.hypot(p[0] - mx, p[1] - my); if (q < bd) { bd = q; best = {x: p[0], y: p[1], kind: 'prof', ref: c.s, i, v: c.v}; } } }
   if (best) return best;
   for (const c of S.curPts) { const p = R.project(c.x, c.y, c.z); if (!p[2]) continue; const q = Math.hypot(p[0] - mx, p[1] - my); if (q < bd) { bd = q; best = {x: p[0], y: p[1], kind: 'cur', ref: c.c}; } }
   return best;
 }
 function tipHtml(h) {
   if (h.kind === 'station') { const s = h.ref; return `<b>${esc(s.id)}</b> <span class="t-dim">${esc(s.type)}</span><br>${fmtTime(s.time)} UTC<br>${fmtLat(s.lat)} ${fmtLon(s.lon)}${s.label ? `<br><span class="t-dim">${esc(s.label.length > 110 ? s.label.slice(0, 108) + '…' : s.label)}</span>` : ''}<br><span class="t-hint">Click to select</span>`; }
-  if (h.kind === 'prof') { const s = h.ref, p = s.prof, i = h.i; const rows = VAR_KEYS.filter(v => p.vars[v] && !Number.isNaN(p.vars[v][i])).map(v => `<span class="sw" style="background:${VARS[v].hue}"></span>${VARS[v].label} <b>${fmt(p.vars[v][i], VARS[v].dec)}</b> ${VARS[v].unit}`).join('<br>');
+  if (h.kind === 'prof') { const s = h.ref, p = s.prof, i = h.i; const rows = VAR_KEYS.filter(v => p.vars[v] && !Number.isNaN(p.vars[v][i])).map(v => `${VARS[v].short} <b>${fmt(p.vars[v][i], VARS[v].dec)}</b> ${VARS[v].unit}`).join('<br>');
     return `<b>${esc(s.id)}</b> at <b>${fmtInt(p.depth[i])} m</b><br>${rows}${p.flag[i] ? `<br><span class="t-dim">${FLAGS[p.flag[i]]}, not measured here</span>` : ''}`; }
   if (h.kind === 'cur') { const c = h.ref, dir = (Math.atan2(c.u, c.v) * 180 / Math.PI + 360) % 360; return `<b>${fmt(c.speed, 2)} m/s</b> toward ${compass(dir)} (${fmtInt(dir)}°)<br>at ${fmtInt(c.depth)} m`; }
   if (h.kind === 'bio') { const b = h.ref; return `<b>${esc(b.id)}</b> <span class="t-dim">${esc(b.method || 'sample')}</span><br>${plural(b.richness, 'taxon', 'taxa')}${Number.isNaN(b.shannon) ? '' : `, diversity H′ ${fmt(b.shannon, 2)}`}<br>at ${fmtInt(b.depth)} m<br><span class="t-dim">Top: ${b.taxa.slice(0, 3).map(t => esc(t.name)).join(', ')}</span><br><span class="t-hint">Click to open</span>`; }
@@ -242,7 +237,7 @@ function initScene() {
   const wrap = $('#scene-wrap'), glc = $('#gl'), ov = $('#ov');
   try { R = createRenderer(glc); } catch (e) { R = null; }
   if (!R) { $('#nogl').hidden = false; glc.style.display = 'none'; ov.style.display = 'none'; return; }
-  R.setBg([8 / 255, 20 / 255, 32 / 255]); ovCtx = ov.getContext('2d');
+  R.setBg([14 / 255, 16 / 255, 19 / 255]); ovCtx = ov.getContext('2d');
   const fit = () => { const r = wrap.getBoundingClientRect(); dpr = Math.min(2, window.devicePixelRatio || 1); R.resize(r.width, r.height, dpr); ov.width = Math.round(r.width * dpr); ov.height = Math.round(r.height * dpr); requestDraw(); };
   new ResizeObserver(fit).observe(wrap); fit();
   const ptrs = new Map(); let moved = 0, pinch = 0, mode = 'rot';
