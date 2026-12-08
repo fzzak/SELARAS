@@ -65,7 +65,7 @@ function renderInfo() {
   const rows = [['Region', esc(ds.region || '–')], ['Period', ds.period && ds.period.start ? `${ds.period.start} – ${ds.period.end || ''}` : '–'],
     ['Extent', `${fmtLat(g.lat0)} – ${fmtLat(g.lat1)}<br>${fmtLon(g.lon0)} – ${fmtLon(g.lon1)}`], ['Z range', `0 – ${fmtInt(fullDepth(ds))} m`], ['Slots', `${filled} / 6`]];
   $('#ds-info').innerHTML = `<h1>${esc(ds.name)}</h1>${synth ? '<p class="warnline">Synthetic data. Generated numbers for format testing.</p>' : ''}
-    <dl class="kv">${rows.map(r => `<dt>${r[0]}</dt><dd>${r[1]}</dd>`).join('')}</dl>${ds.description ? `<p class="desc">${esc(ds.description)}</p>` : ''}`;
+    <dl class="kv">${rows.map(r => `<dt>${r[0]}</dt><dd${r[0] === 'Region' ? ' class="txt"' : ''}>${r[1]}</dd>`).join('')}</dl>${ds.description ? `<p class="desc">${esc(ds.description)}</p>` : ''}`;
 }
 
 /* ---------- the six locked slots: one row each ------------------------------------- */
@@ -137,8 +137,8 @@ function renderLegend() {
     out.push(`<div class="lg"><span class="k">${V.short}</span><span class="v">${fmt(lo, d)}</span><span class="bar" style="background:${rampCss(FIELD)}"></span><span class="v">${fmt(hi, d)} ${V.unit}</span></div>`);
     const info = S.surfInfo; if (info) out.push(`<div class="lg"><span class="k">iso ${+info.value.toFixed(3)} ${V.unit}</span><span class="v">${info.n >= 3 ? `z ${fmtInt(info.min)}–${fmtInt(info.max)} m, IDW from ${info.n} casts` : `${info.n} casts cross this value; need 3`}</span></div>`);
     if (S.showExt && ds.casts.some(s => s.prof.flag.includes(1))) out.push('<div class="lg"><span class="sw"></span><span class="v">extended, not measured</span></div>'); }
-  if (visibleSlot('currents')) out.push(`<div class="lg"><span class="k">u,v</span><span class="v">arrow length ∝ speed, max ${fmt(S.curMax, 2)} m/s</span></div>`);
-  if (visibleSlot('biology')) out.push(`<div class="lg"><span class="k">bio</span><span class="v">circle area ∝ taxa per sample</span></div>`);
+  if (visibleSlot('currents')) out.push(`<div class="lg"><span class="k">u,v</span><span class="v txt">arrow length ∝ speed, max ${fmt(S.curMax, 2)} m/s</span></div>`);
+  if (visibleSlot('biology')) out.push(`<div class="lg"><span class="k">bio</span><span class="v txt">circle area ∝ taxa per sample</span></div>`);
   if (visibleSlot('stations')) { const types = [...new Map(ds.stations.map(s => [String(s.type).toLowerCase(), s.type])).values()].slice(0, 9);
     out.push(`<div class="lg">${types.map(t => `<span class="shp"><canvas width="16" height="16" data-shape="${shapeOf(t)}"></canvas>${esc(t)}</span>`).join('')}</div>`); }
   if (S.vscale !== 'sqrt') out.push(`<div class="lg"><span class="v">vertical exaggeration ≈ ${fmtInt(HWATER * Math.max(ds.halfX, ds.halfY) / (S.win / 1000))}×</span></div>`);
@@ -178,7 +178,7 @@ function markTable() { for (const tr of document.querySelectorAll('#st-table tbo
 /* ---------- per-station readout: every slot at the selected station ---------------- */
 function renderDetail() {
   const ds = S.ds, p = primary(), ids = S.selOrder;
-  $('#sel-head').innerHTML = ids.length ? ids.map(id => `<button type="button" class="chip" data-id="${esc(id)}" title="Remove ${esc(id)}"><b>${TAG[S.sel.indexOf(id)]}</b>${esc(id)}<span aria-hidden="true">×</span></button>`).join('') : '<span class="na">Select a station in the scene or table (max 3).</span>';
+  $('#sel-head').innerHTML = ids.length ? ids.map(id => `<button type="button" class="chip" data-id="${esc(id)}" title="Remove ${esc(id)}"><b>${TAG[S.sel.indexOf(id)]}</b><span class="cid">${esc(id)}</span><span aria-hidden="true">×</span></button>`).join('') : '<span class="na">Select a station in the scene or table (max 3).</span>';
   if (!p) { for (const k of ['#linked', '#charts', '#readout', '#bio']) $(k).innerHTML = ''; return; }
   const src = k => p[k] ? {m: p[k].o.metrics, from: p[k].o !== p ? `${esc(p[k].o.id)} @ ${fmt(p[k].km, 1)} km` : 'this station'} : {m: {}, from: '–'};
   const ph = src('nearPhys'), ch = src('nearChem'), cur = p.nearCur, bio = S.bioFocus ? {o: S.bioFocus, km: Math.hypot(S.bioFocus.x - p.x, S.bioFocus.y - p.y)} : p.nearBio;
@@ -198,6 +198,9 @@ function renderDetail() {
 
 /* ---------- profile charts (one per field; A solid, B dashed, C dotted) ------------ */
 const CH = {W: 184, H: 232, l: 38, r: 10, t: 8, b: 24};
+// The viewBox follows the chart's real width in CSS px, so tick text renders at its CSS size (no scaling down).
+function chartWidth() { const svg = document.querySelector('#charts .chart svg'); return svg ? +svg.getBoundingClientRect().width.toFixed(2) : 0; }
+function fitCharts() { const w = chartWidth(); if (w > 60 && Math.abs(w - CH.W) > 0.25) { CH.W = w; CH.H = +(w * 232 / 184).toFixed(2); renderCharts(); } }
 function chartDepth() { let m = 0; for (const s of S.ds.casts) m = Math.max(m, S.showExt ? s.prof.depth[s.prof.depth.length - 1] : (s.metrics.measuredTo || 0)); return Math.max(m, 10); }
 const chartY = (d, dm) => { const f = Math.min(1.05, d / dm); return CH.t + (S.vscale === 'sqrt' ? Math.sqrt(f) : f) * (CH.H - CH.t - CH.b); };
 function renderCharts() {
@@ -222,6 +225,7 @@ function renderCharts() {
       <g clip-path="url(#cp-${v})">${ctx}${lines}</g><line class="xh" x1="${CH.l}" x2="${CH.l + pw}" y1="0" y2="0" visibility="hidden"/></svg></figure>`;
   }).join('');
   setHoverDepth(null);
+  if (!renderCharts.fitting) { renderCharts.fitting = true; fitCharts(); renderCharts.fitting = false; }
 }
 function setHoverDepth(d) {
   S.hoverDepth = d; const ds = S.ds, y = d === null ? 0 : chartY(d, chartDepth());
@@ -383,6 +387,7 @@ async function init() {
   $('#st-table').addEventListener('focusin', e => { const tr = e.target.closest('tr[data-id]'); if (tr && tr.tabIndex !== 0) setGridRow(tr, false); });
   $('#sel-head').addEventListener('click', e => { const b = e.target.closest('.chip'); if (b) keepFocus(() => toggleSelect(b.dataset.id)); });
   $('#charts').addEventListener('pointermove', onChartMove); $('#charts').addEventListener('pointerleave', () => setHoverDepth(null));
+  if (window.ResizeObserver) { let raf = 0; new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { if (S.ds && S.ds.varsPresent.length) fitCharts(); }); }).observe($('#charts')); }
   // dialogs
   const dl = $('#dlg-load'), df = $('#dlg-format');
   $('#btn-load').addEventListener('click', () => { renderSaved(); dl.showModal(); });
