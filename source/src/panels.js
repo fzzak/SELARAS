@@ -20,6 +20,25 @@ function toggleSelect(id, keep) {
 }
 function clearSelection() { S.sel = [null, null, null]; S.selOrder = []; S.bioFocus = null; }
 
+/* ---------- keyboard focus across re-renders ----------------------------------------
+   Several panels rebuild their HTML on every change. If the focused control is replaced,
+   focus moves to its replacement (same id or same data-* attributes) instead of <body>. */
+function focusKey(el) {
+  if (!el || el === document.body || !el.attributes) return null;
+  if (el.id) return '#' + CSS.escape(el.id);
+  const attrs = [...el.attributes].filter(a => a.name.startsWith('data-')).map(a => `[${a.name}="${CSS.escape(a.value)}"]`).join('');
+  return attrs ? el.tagName.toLowerCase() + attrs : null;
+}
+function keepFocus(fn) {
+  const a = document.activeElement, key = focusKey(a), chip = !!(a && a.classList && a.classList.contains('chip'));
+  fn();
+  if (!a || a === document.body || document.contains(a)) return;
+  let n = key && document.querySelector(key);
+  if (n && n.disabled) n = null;
+  if (!n && chip) n = document.querySelector('#sel-head .chip') || document.querySelector('#st-table tbody tr[tabindex="0"]');
+  if (n) n.focus({preventScroll: true});
+}
+
 /* ---------- dataset ---------------------------------------------------------------- */
 const fullDepth = ds => Math.ceil(ds.maxDepth / 10) * 10;          // the view always spans the deepest data
 function defaultIso(v) { const [lo, hi] = varRange(v); if (v === 'temperature_c' && lo < 19.5 && hi > 20.5) return 20; const step = niceStep(hi - lo, 20); return Math.round((lo + hi) / 2 / step) * step; }
@@ -137,8 +156,22 @@ function renderTable() {
   if (hv('chlorophyll_mg_m3')) cols.push(['z Chl max m', s => fmt(s.metrics.chlmaxd, 0), 1]);
   if (ds.casts.length) cols.push(['z meas m', s => fmt(s.metrics.measuredTo, 0), 1]);
   if (hb) cols.push(['Taxa', s => s.nearBio ? fmtInt(s.nearBio.o.richness) : '–', 1], ['Δ km', s => s.nearBio ? fmt(s.nearBio.km, 1) : '–', 1]);
-  $('#st-table').innerHTML = `<thead><tr>${cols.map(c => `<th${c[2] ? ' class="n"' : ''}>${c[0]}</th>`).join('')}</tr></thead><tbody>${ds.stations.map(s => `<tr data-id="${esc(s.id)}" tabindex="0">${cols.map(c => `<td${c[2] ? ' class="n"' : ''}>${c[1](s)}</td>`).join('')}</tr>`).join('')}</tbody>`;
+  if (!ds.byId.has(gridRow)) gridRow = S.selOrder[S.selOrder.length - 1] || (ds.stations[0] && ds.stations[0].id);
+  $('#st-table').innerHTML = `<thead><tr>${cols.map(c => `<th${c[2] ? ' class="n"' : ''}>${c[0]}</th>`).join('')}</tr></thead><tbody>${ds.stations.map(s => `<tr data-id="${esc(s.id)}" tabindex="${s.id === gridRow ? 0 : -1}">${cols.map(c => `<td${c[2] ? ' class="n"' : ''}>${c[1](s)}</td>`).join('')}</tr>`).join('')}</tbody>`;
   markTable();
+}
+/* The station table is one grid with a roving tab stop: Up/Down, Home/End move, Enter/Space select. */
+let gridRow = null;
+function setGridRow(tr, focus) {
+  for (const r of document.querySelectorAll('#st-table tbody tr[tabindex="0"]')) if (r !== tr) r.tabIndex = -1;
+  tr.tabIndex = 0; gridRow = tr.dataset.id; if (focus) { tr.focus({preventScroll: true}); tr.scrollIntoView({block: 'nearest'}); }
+}
+function onGridKey(e) {
+  const tr = e.target.closest('tr[data-id]'); if (!tr) return;
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleSelect(tr.dataset.id); return; }
+  const rows = [...document.querySelectorAll('#st-table tbody tr')], i = rows.indexOf(tr);
+  const j = e.key === 'ArrowDown' ? Math.min(rows.length - 1, i + 1) : e.key === 'ArrowUp' ? Math.max(0, i - 1) : e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1 : -1;
+  if (j < 0) return; e.preventDefault(); setGridRow(rows[j], true);
 }
 function markTable() { for (const tr of document.querySelectorAll('#st-table tbody tr')) { const i = S.sel.indexOf(tr.dataset.id); tr.classList.toggle('on', i >= 0); tr.querySelector('.tg').textContent = i >= 0 ? TAG[i] : ''; tr.setAttribute('aria-selected', i >= 0); } }
 
@@ -207,7 +240,7 @@ function onChartMove(e) {
 function renderBio(link) {
   if (!link) { $('#bio').innerHTML = ''; return; } const b = link.o, top = b.taxa.slice(0, 10);
   const unit = b.valueType === 'reads' ? 'reads' : b.valueType === 'cover_pct' ? '% cover' : b.quant ? 'n' : '';
-  $('#bio').innerHTML = `<h3>${esc(b.id)} <span class="from">${esc(b.method || 'sample')}, z ${fmtInt(b.depth)} m${b.nearCast ? `, cast ${esc(b.nearCast.o.id)} @ ${fmt(b.nearCast.km, 1)} km` : ''}</span></h3>
+  $('#bio').innerHTML = `<h2>${esc(b.id)} <span class="from">${esc(b.method || 'sample')}, z ${fmtInt(b.depth)} m${b.nearCast ? `, cast ${esc(b.nearCast.o.id)} @ ${fmt(b.nearCast.km, 1)} km` : ''}</span></h2>
     <table class="ro taxa"><thead><tr><th>Taxon</th><th>Group</th>${b.quant ? `<th class="n">${unit}</th><th class="n">%</th>` : ''}</tr></thead><tbody>${top.map(t => `<tr><td><em>${esc(t.name)}</em></td><td>${esc(t.group)}</td>${b.quant ? `<td class="n">${fmtInt(t.value)}</td><td class="n">${fmt(t.value / b.total * 100, 1)}</td>` : ''}</tr>`).join('')}</tbody></table>
     ${b.taxa.length > 10 ? `<p class="na">+${fmtInt(b.taxa.length - 10)} more taxa</p>` : ''}`;
 }
@@ -343,12 +376,12 @@ async function init() {
   if (SELARAS_SITE) { $('#example-dl').innerHTML = '<p class="na"><button type="button" class="btn" id="btn-example">Example .zip</button> synthetic, all six slots filled</p>';
     $('#btn-example').addEventListener('click', () => { const {key, blob} = exampleZip(builtin), a = document.createElement('a'), url = URL.createObjectURL(blob); a.href = url; a.download = key + '.zip'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000); }); }
   $('#ds-select').addEventListener('change', e => { const en = S.entries.find(x => x.key === e.target.value); if (en) setDataset(en); });
-  $('#slot-list').addEventListener('change', onSlotInput); $('#slot-list').addEventListener('click', onSlotInput);
-  $('#tools').addEventListener('click', onTools); $('#tools').addEventListener('change', onTools);
+  for (const ev of ['change', 'click']) { $('#slot-list').addEventListener(ev, e => keepFocus(() => onSlotInput(e))); $('#tools').addEventListener(ev, e => keepFocus(() => onTools(e))); }
   $('#view-select').addEventListener('change', e => applyStory(+e.target.value));
-  const pickRow = e => { const tr = e.target.closest('tr[data-id]'); if (tr && (e.type === 'click' || e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleSelect(tr.dataset.id); } };
-  $('#st-table').addEventListener('click', pickRow); $('#st-table').addEventListener('keydown', pickRow);
-  $('#sel-head').addEventListener('click', e => { const b = e.target.closest('.chip'); if (b) toggleSelect(b.dataset.id); });
+  $('#st-table').addEventListener('click', e => { const tr = e.target.closest('tr[data-id]'); if (tr) { e.preventDefault(); setGridRow(tr, false); toggleSelect(tr.dataset.id); } });
+  $('#st-table').addEventListener('keydown', onGridKey);
+  $('#st-table').addEventListener('focusin', e => { const tr = e.target.closest('tr[data-id]'); if (tr && tr.tabIndex !== 0) setGridRow(tr, false); });
+  $('#sel-head').addEventListener('click', e => { const b = e.target.closest('.chip'); if (b) keepFocus(() => toggleSelect(b.dataset.id)); });
   $('#charts').addEventListener('pointermove', onChartMove); $('#charts').addEventListener('pointerleave', () => setHoverDepth(null));
   // dialogs
   const dl = $('#dlg-load'), df = $('#dlg-format');

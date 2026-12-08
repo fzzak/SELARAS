@@ -45,13 +45,13 @@
       <div id="nogl" hidden><p>This browser cannot draw the 3D scene because WebGL is switched off.<br>The station table and profile charts still work.</p></div>
     </div>
     <div id="legend" aria-label="Legend"></div>
-    <div class="tablewrap"><table id="st-table" aria-label="Stations in this location"></table></div>
+    <div class="tablewrap"><table id="st-table" role="grid" aria-label="Stations in this location" aria-multiselectable="true"></table></div>
   </section>
   <aside class="detail" aria-label="Selected stations">
-    <h3>Selection</h3>
+    <h2>Selection</h2>
     <div id="sel-head"></div>
     <div id="linked"></div>
-    <h3>Profiles</h3>
+    <h2>Profiles</h2>
     <div id="charts"></div>
     <div class="readwrap" id="readout"></div>
     <div id="bio"></div>
@@ -70,7 +70,7 @@
       <span class="na">or drop here</span>
     </div>
     <div id="example-dl"></div>
-    <div id="load-report"></div>
+    <div id="load-report" aria-live="polite"></div>
     <div class="dlg-foot"><a href="#" id="link-format">Format spec</a><button type="button" class="btn go" id="btn-open" disabled>Open</button></div>
     <div id="saved"></div>
   </div>
