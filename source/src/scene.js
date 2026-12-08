@@ -4,11 +4,16 @@
    ===================================================================================== */
 const $ = s => document.querySelector(s);
 const HWATER = 0.62;                                   // scene height of the water column
-const ACC = '#5cc8f0';                                 // the one accent: selection and focus
-const SEL = [ACC, ACC, ACC];                           // compared stations share the accent; told apart by tag and dash
-const TAG = ['A', 'B', 'C'], DASH = ['', '5 3', '1.5 2.5'];
-const INK = '#e4e7ea', INK2 = '#a4abb3', INK3 = '#6d757e', BG = '#0e1013';
-const GREY = [84, 90, 97];                          // extended (not measured) sections
+const TAG = ['A', 'B', 'C'], DASH = ['', '5 3', '1.5 2.5'];   // compared stations: told apart by tag and dash, never by colour
+const STN = '#c3c8cd';                                 // station markers in the scene and legend
+// Chrome colours for the 2D overlay and the WebGL clear colour come from the CSS tokens (read once in initScene).
+// Selection and focus are neutral ink; cyan is reserved for data (the field scale).
+let INK = '#e4e7ea', INK2 = '#a4abb3', INK3 = '#6d757e', BG = '#0e1013', EXT = [84, 90, 97];   // EXT: extended (not measured) sections
+function readTokens() {
+  const cs = getComputedStyle(document.documentElement), t = (n, d) => cs.getPropertyValue(n).trim() || d;
+  INK = t('--ink', INK); INK2 = t('--ink-2', INK2); INK3 = t('--ink-3', INK3); BG = t('--bg', BG); EXT = hex2rgb(t('--ext', '#545a61'));
+}
+const alpha = (hex, a) => { const c = hex2rgb(hex); return `rgba(${c[0]},${c[1]},${c[2]},${a})`; };
 const DEPTH_TICKS = [0, 10, 25, 50, 100, 150, 200, 300, 500, 750, 1000, 1500, 2000, 3000, 4000, 5000, 6000, 8000, 10000];
 
 const S = {
@@ -19,8 +24,9 @@ const S = {
 };
 let R = null, ovCtx = null, dpr = 1, drawQueued = false;
 
-// One scale for every measured field (dark slate to cyan to near-white); the seafloor is neutral grey relief.
-const FIELD = makeRamp([[0, '#1b2a35'], [0.35, '#1f5f7a'], [0.7, '#4fb3d9'], [1, '#e8f7fd']]);
+// One scale for every measured field (slate to cyan to near-white); the seafloor is neutral grey relief.
+// The lowest stop stays >= 2:1 against --bg so low values read as data, not as missing.
+const FIELD = makeRamp([[0, '#2a4a5c'],[0.35, '#1f5f7a'], [0.7, '#4fb3d9'], [1, '#e8f7fd']]);
 const RAMP = {
   depth: makeRamp([[0, '#8d949b'], [0.5, '#5d646b'], [1, '#30353a']]),
   land: makeRamp([[0, '#3a3d40'], [1, '#585c60']]),
@@ -86,7 +92,7 @@ function buildColumns() {
     const x = sx(s.x), z = sz(s.y); let prev = -1; const lv = [];
     for (let i = 0; i < a.length; i++) {
       if (Number.isNaN(a[i]) || (f[i] === 1 && !S.showExt)) continue;
-      const y = sy(d[i]), c = f[i] === 1 ? GREY : FIELD((a[i] - lo) / (hi - lo));
+      const y = sy(d[i]), c = f[i] === 1 ? EXT : FIELD((a[i] - lo) / (hi - lo));
       P.push(x - w, y, z - w, x + w, y, z - w, x + w, y, z + w, x - w, y, z + w);
       for (let k = 0; k < 4; k++) C.push(c[0], c[1], c[2], 255);
       if (prev >= 0) for (let k = 0; k < 4; k++) { const k2 = (k + 1) % 4; I.push(prev + k, prev + k2, nv + k2, prev + k, nv + k2, nv + k); }
@@ -152,7 +158,7 @@ function marker(ctx, shape, x, y, r, fill, stroke, lw = 1.2) {
   ctx.fillStyle = fill; ctx.fill(); if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
 }
 function label(ctx, text, x, y, color = INK, align = 'left') {
-  ctx.textAlign = align; ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(14,16,19,.9)'; ctx.lineJoin = 'round'; ctx.strokeText(text, x, y); ctx.fillStyle = color; ctx.fillText(text, x, y);
+  ctx.textAlign = align; ctx.lineWidth = 3.5; ctx.strokeStyle = alpha(BG, 0.9); ctx.lineJoin = 'round'; ctx.strokeText(text, x, y); ctx.fillStyle = color; ctx.fillText(text, x, y);
 }
 function niceStep(range, target) { const raw = range / target, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p; return (f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10) * p; }
 
@@ -164,37 +170,40 @@ function drawOverlay() {
   // frame: sea surface, window floor, verticals
   const cs = [[-ax, az], [ax, az], [ax, -az], [-ax, -az]];
   for (let i = 0; i < 4; i++) { const a = cs[i], b = cs[(i + 1) % 4];
-    line(P(a[0], 0, a[1]), P(b[0], 0, b[1]), 'rgba(226,232,240,.42)', 1); line(P(a[0], -HWATER, a[1]), P(b[0], -HWATER, b[1]), 'rgba(226,232,240,.14)', 1); line(P(a[0], 0, a[1]), P(a[0], -HWATER, a[1]), 'rgba(226,232,240,.14)', 1); }
+    line(P(a[0], 0, a[1]), P(b[0], 0, b[1]), alpha(INK, 0.42), 1); line(P(a[0], -HWATER, a[1]), P(b[0], -HWATER, b[1]), alpha(INK, 0.14), 1); line(P(a[0], 0, a[1]), P(a[0], -HWATER, a[1]), alpha(INK, 0.14), 1); }
   // depth ticks on the left-most vertical edge; lon and lat ticks on the two surface edges that do not touch it
   const edge = cs.map(c => ({c, p: P(c[0], 0, c[1])})).filter(e => e.p[2]).sort((a, b) => a.p[0] - b.p[0])[0];
   if (edge) { let lastY = -99;
     for (const d of DEPTH_TICKS) { if (d > S.win) break; const p = P(edge.c[0], sy(d), edge.c[1]); if (!p[2] || p[1] - lastY < 14) continue; lastY = p[1];
-      line(p, [p[0] - 5, p[1], true], 'rgba(226,232,240,.5)'); label(ctx, d === 0 ? '0 m' : fmtInt(d), p[0] - 8, p[1], INK3, 'right'); }
+      line(p, [p[0] - 5, p[1], true], alpha(INK, 0.5)); label(ctx, d === 0 ? '0 m' : fmtInt(d), p[0] - 8, p[1], INK3, 'right'); }
     const g = ds.grid, centre = P(0, 0, 0), front = cs.map(c => ({c, p: P(c[0], 0, c[1])})).filter(e => e.p[2]).sort((a, b) => b.p[1] - a.p[1])[0], zEdge = front.c[1], xEdge = front.c[0];
     const foot = P(edge.c[0], -HWATER, edge.c[1]), inBand = pt => pt[0] < edge.p[0] + 62 && pt[1] > edge.p[1] - 14 && pt[1] < (foot[2] ? foot[1] : edge.p[1]) + 14;
     const tick = (pt, text, clear) => { if (!pt[2] || !centre[2] || inBand(pt) || (clear && Math.hypot(pt[0] - front.p[0], pt[1] - front.p[1]) < 34)) return;
-      let dx = pt[0] - centre[0], dy = pt[1] - centre[1]; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l; line(pt, [pt[0] + dx * 5, pt[1] + dy * 5, true], 'rgba(226,232,240,.5)'); label(ctx, text, pt[0] + dx * 10, pt[1] + dy * 10 + 1, INK3, dx > 0.35 ? 'left' : dx < -0.35 ? 'right' : 'center'); };
+      let dx = pt[0] - centre[0], dy = pt[1] - centre[1]; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l; line(pt, [pt[0] + dx * 5, pt[1] + dy * 5, true], alpha(INK, 0.5)); label(ctx, text, pt[0] + dx * 10, pt[1] + dy * 10 + 1, INK3, dx > 0.35 ? 'left' : dx < -0.35 ? 'right' : 'center'); };
     const deg = (f, v, step) => f(Math.abs(v) < step / 1000 ? 0 : v).replace(/\d+\.\d+/, m => (+m).toFixed(step < 0.1 ? 2 : step < 1 ? 1 : 0));
     const stepLon = niceStep(g.lon1 - g.lon0, 4); for (let v = Math.ceil(g.lon0 / stepLon - 1e-6) * stepLon; v <= g.lon1 + 1e-9; v += stepLon) tick(P(sx(ds.X(v)), 0, zEdge), deg(fmtLon, v, stepLon), false);
     const stepLat = niceStep(g.lat1 - g.lat0, 4); for (let v = Math.ceil(g.lat0 / stepLat - 1e-6) * stepLat; v <= g.lat1 + 1e-9; v += stepLat) tick(P(xEdge, 0, sz(ds.Y(v))), deg(fmtLat, v, stepLat), true);
   }
   const picks = S.picks = [];
   // ship track
-  if (visibleSlot('stations') && S.track && ds.track.length > 1) { ctx.beginPath(); let pen = false; for (const t of ds.track) { const p = P(sx(t.x), 0, sz(t.y)); if (!p[2]) { pen = false; continue; } ctx[pen ? 'lineTo' : 'moveTo'](p[0], p[1]); pen = true; } ctx.strokeStyle = 'rgba(228,231,234,.35)'; ctx.lineWidth = 1; ctx.setLineDash([4, 3]); ctx.stroke(); ctx.setLineDash([]); }
+  if (visibleSlot('stations') && S.track && ds.track.length > 1) { ctx.beginPath(); let pen = false; for (const t of ds.track) { const p = P(sx(t.x), 0, sz(t.y)); if (!p[2]) { pen = false; continue; } ctx[pen ? 'lineTo' : 'moveTo'](p[0], p[1]); pen = true; } ctx.strokeStyle = alpha(INK, 0.35); ctx.lineWidth = 1; ctx.setLineDash([4, 3]); ctx.stroke(); ctx.setLineDash([]); }
   // where each cast meets an interpolated surface
-  { const info = S.surfInfo; if (info && fieldVisible()) for (const q of info.pts) { const p = P(sx(q.x), sy(q.d), sz(q.y)); if (!p[2]) continue; marker(ctx, 'circle', p[0], p[1], 2.6, '#e4e7ea', 'rgba(14,16,19,.9)', 1); picks.push({x: p[0], y: p[1], r: 5, kind: 'cross', ref: q, info}); } }
+  { const info = S.surfInfo; if (info && fieldVisible()) for (const q of info.pts) { const p = P(sx(q.x), sy(q.d), sz(q.y)); if (!p[2]) continue; marker(ctx, 'circle', p[0], p[1], 2.6, INK, alpha(BG, 0.9), 1); picks.push({x: p[0], y: p[1], r: 5, kind: 'cross', ref: q, info}); } }
   // biology samples
   if (visibleSlot('biology')) { const rmax = Math.max(...ds.samples.map(b => b.richness), 1), hmax = Math.max(...ds.samples.map(b => b.shannon || 0), 0.001);
-    for (const b of ds.samples) { if (b.depth > S.win) continue; const p = P(sx(b.x), sy(b.depth), sz(b.y)), top = P(sx(b.x), 0, sz(b.y)); if (!p[2]) continue; line(top, p, 'rgba(228,231,234,.22)', 1);
+    for (const b of ds.samples) { if (b.depth > S.win) continue; const p = P(sx(b.x), sy(b.depth), sz(b.y)), top = P(sx(b.x), 0, sz(b.y)); if (!p[2]) continue; line(top, p, alpha(INK, 0.22), 1);
       const r = 3.5 + 9 * Math.sqrt(b.richness / rmax), foc = S.bioFocus === b;
-      ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 6.2832); ctx.fillStyle = 'rgba(228,231,234,.08)'; ctx.fill(); ctx.strokeStyle = foc ? ACC : 'rgba(228,231,234,.7)'; ctx.lineWidth = foc ? 1.8 : 1; ctx.stroke();
+      ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 6.2832); ctx.fillStyle = alpha(INK, 0.08); ctx.fill();
+      if (foc) { ctx.strokeStyle = alpha(BG, 0.95); ctx.lineWidth = 4; ctx.stroke(); }          // focused sample: 2 px ink ring on a dark keyline
+      ctx.strokeStyle = foc ? INK : alpha(INK, 0.7); ctx.lineWidth = foc ? 2 : 1; ctx.stroke();
       picks.push({x: p[0], y: p[1], r, kind: 'bio', ref: b}); } }
   // stations
   if (visibleSlot('stations')) for (const s of ds.stations) {
     const p = P(sx(s.x), 0, sz(s.y)); if (!p[2]) continue; const si = S.sel.indexOf(s.id), hov = S.hover && S.hover.kind === 'station' && S.hover.ref === s;
-    if (si >= 0) { const fl = Number.isNaN(s.floor) ? S.win : Math.min(Math.max(s.floor, 0), S.win), q = P(sx(s.x), sy(fl), sz(s.y)); line(p, q, ACC, 1, [2, 3]); }
-    marker(ctx, shapeOf(s.type), p[0], p[1], si >= 0 ? 5.2 : 4, si >= 0 ? ACC : '#c3c8cd', 'rgba(14,16,19,.95)');
-    if (si >= 0 || hov || S.labels) label(ctx, si >= 0 ? `${TAG[si]}  ${s.id}` : s.id, p[0] + 10, p[1] - 8, si >= 0 ? ACC : hov ? INK : INK2);
+    if (si >= 0) { const fl = Number.isNaN(s.floor) ? S.win : Math.min(Math.max(s.floor, 0), S.win), q = P(sx(s.x), sy(fl), sz(s.y)); line(p, q, INK2, 1, [2, 3]); }
+    marker(ctx, shapeOf(s.type), p[0], p[1], si >= 0 ? 5.2 : 4, si >= 0 ? INK : STN, alpha(BG, 0.95));
+    if (si >= 0) { ctx.beginPath(); ctx.arc(p[0], p[1], 10, 0, 6.2832); ctx.strokeStyle = alpha(BG, 0.95); ctx.lineWidth = 4; ctx.stroke(); ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.stroke(); }   // selected: 2 px ink ring, 1 px dark keyline each side
+    if (si >= 0 || hov || S.labels) label(ctx, si >= 0 ? `${TAG[si]}  ${s.id}` : s.id, p[0] + (si >= 0 ? 14 : 10), p[1] - (si >= 0 ? 10 : 8), si >= 0 || hov ? INK : INK2);
     picks.push({x: p[0], y: p[1], r: 8, kind: 'station', ref: s});
   }
   const north = P(0, 0, -az), c0 = P(0, 0, 0); if (north[2] && c0[2]) { const dx = north[0] - c0[0], dy = north[1] - c0[1], l = Math.hypot(dx, dy) || 1; label(ctx, 'N', north[0] + dx / l * 14, north[1] + dy / l * 14, INK2, 'center'); }
@@ -234,10 +243,11 @@ function resetCamera(c) {
   if (c && Array.isArray(c.focus)) { cam.tx = sx(ds.X(c.focus[0])); cam.tz = sz(ds.Y(c.focus[1])); }
 }
 function initScene() {
+  readTokens();
   const wrap = $('#scene-wrap'), glc = $('#gl'), ov = $('#ov');
   try { R = createRenderer(glc); } catch (e) { R = null; }
   if (!R) { $('#nogl').hidden = false; glc.style.display = 'none'; ov.style.display = 'none'; return; }
-  R.setBg([14 / 255, 16 / 255, 19 / 255]); ovCtx = ov.getContext('2d');
+  R.setBg(hex2rgb(BG).map(v => v / 255)); ovCtx = ov.getContext('2d');
   const fit = () => { const r = wrap.getBoundingClientRect(); dpr = Math.min(2, window.devicePixelRatio || 1); R.resize(r.width, r.height, dpr); ov.width = Math.round(r.width * dpr); ov.height = Math.round(r.height * dpr); requestDraw(); };
   new ResizeObserver(fit).observe(wrap); fit();
   const ptrs = new Map(); let moved = 0, pinch = 0, mode = 'rot';

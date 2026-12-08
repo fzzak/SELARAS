@@ -85,8 +85,3 @@ function makeRamp(stops) {                      // stops: [[t, '#hex'], ...] -> 
   const S = stops.map(([t, h]) => [t, hex2rgb(h)]);
   return t => { t = t < 0 ? 0 : t > 1 ? 1 : (Number.isNaN(t) ? 0 : t); for (let i = 1; i < S.length; i++) if (t <= S[i][0]) return mix(S[i - 1][1], S[i][1], (t - S[i - 1][0]) / (S[i][0] - S[i - 1][0] || 1)); return S[S.length - 1][1]; };
 }
-function hueRamp(hue) {                         // one hue, dark (low) to light (high), tuned for the dark scene
-  const h = hex2rgb(hue), lo = mix(h, [10, 14, 20], 0.62), hi = mix(h, [255, 255, 255], 0.82);
-  const toHex = c => '#' + c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
-  return makeRamp([[0, toHex(lo)], [0.5, hue], [1, toHex(hi)]]);
-}

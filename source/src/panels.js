@@ -124,7 +124,7 @@ function renderLegend() {
     out.push(`<div class="lg">${types.map(t => `<span class="shp"><canvas width="16" height="16" data-shape="${shapeOf(t)}"></canvas>${esc(t)}</span>`).join('')}</div>`); }
   if (S.vscale !== 'sqrt') out.push(`<div class="lg"><span class="v">vertical exaggeration ≈ ${fmtInt(HWATER * Math.max(ds.halfX, ds.halfY) / (S.win / 1000))}×</span></div>`);
   $('#legend').innerHTML = out.join('');
-  for (const c of document.querySelectorAll('#legend canvas')) { const x = c.getContext('2d'); x.clearRect(0, 0, 16, 16); marker(x, c.dataset.shape, 8, 8, 4, '#c3c8cd', 'rgba(14,16,19,.9)'); }
+  for (const c of document.querySelectorAll('#legend canvas')) { const x = c.getContext('2d'); x.clearRect(0, 0, 16, 16); marker(x, c.dataset.shape, 8, 8, 4, STN, alpha(BG, 0.9)); }
 }
 
 /* ---------- station table ---------------------------------------------------------- */

@@ -11,14 +11,16 @@
 <style>
 :root {
   /* Engineering console. Neutral graphite chrome, hairline rules, 2 px radii, monospace for every number.
-     Colour carries data only: one cyan scale for the measured field, one cyan accent for selection and focus.
+     Cyan is for data only: the field scale on casts, the legend bar and the selected-station lines in the
+     profile charts (--acc). Selection and status use neutral ink. Compared stations: tags A/B/C and dashes.
      Brand: the DIMIDIATUS plate and the SELARAS wordmark with its orange bar, nowhere else. */
   color-scheme: dark;
   --bg: #0e1013; --panel: #14171b; --raised: #1a1e23; --well: #0b0d10;
   --line: #24292f; --line-2: #343a42;
   --ink: #e4e7ea; --ink-2: #a4abb3; --ink-3: #6d757e;
-  --acc: #5cc8f0; --warn: #d9a62b; --crit: #d9534f;
-  --brand: #c4501a;
+  --acc: #5cc8f0; --warn: #d9a62b; --crit: #d9534f; --err-text: #e48784;
+  --ext: #545a61;                                   /* extended (not measured) sections, grey legend swatch */
+  --brand: #c4501a; --on-brand: #fff; --plate: #fff;
   --font-display: 'Montserrat', 'Helvetica Neue', system-ui, sans-serif;
   --font-body: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -32,7 +34,7 @@ p { margin: 0; }
 code { font: 11.5px var(--font-mono); color: var(--ink); }
 button, select, input { font: inherit; color: inherit; }
 :focus-visible { outline: 1px solid var(--acc); outline-offset: 1px; }
-a { color: var(--acc); }
+a { color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; }
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .na { color: var(--ink-3); } .u { color: var(--ink-3); font-weight: 400; }
 .k { color: var(--ink-3); font-size: 11.5px; white-space: nowrap; }
@@ -41,7 +43,7 @@ a { color: var(--acc); }
 /* ---- controls ---- */
 .btn { background: var(--raised); border: 1px solid var(--line-2); border-radius: var(--r); padding: 3px 10px; cursor: pointer; color: var(--ink); white-space: nowrap; font-size: 12px; }
 .btn:hover { border-color: var(--ink-3); } .btn:disabled { opacity: .4; cursor: not-allowed; }
-.btn.go:not(:disabled) { border-color: var(--acc); color: var(--acc); }
+.btn.go:not(:disabled) { border-color: var(--ink-2); color: var(--ink); }
 select { background: var(--well); border: 1px solid var(--line-2); border-radius: var(--r); padding: 3px 24px 3px 8px; color: var(--ink); font-size: 12px; max-width: 300px; }
 .seg { display: inline-flex; border: 1px solid var(--line-2); border-radius: var(--r); overflow: hidden; background: var(--well); }
 .seg button { border: 0; background: transparent; padding: 2px 9px; font: 12px var(--font-mono); cursor: pointer; color: var(--ink-2); }
@@ -49,18 +51,18 @@ select { background: var(--well); border: 1px solid var(--line-2); border-radius
 .seg button:hover { color: var(--ink); }
 .seg button[aria-pressed="true"] { background: var(--line-2); color: var(--ink); }
 .chk { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; color: var(--ink-2); font-size: 12px; }
-.chk input, .slot input[type=checkbox] { accent-color: var(--acc); margin: 0; width: 13px; height: 13px; }
+.chk input, .slot input[type=checkbox] { accent-color: var(--ink); margin: 0; width: 13px; height: 13px; }
 input.num { width: 64px; padding: 2px 6px; border: 1px solid var(--line-2); border-radius: var(--r); background: var(--well); font: 12px var(--font-mono); color: var(--ink); }
 
 /* ---- header ---- */
 .top { display: flex; align-items: center; justify-content: space-between; gap: 10px 20px; flex-wrap: wrap; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
 .lockup { display: flex; align-items: center; gap: 14px; min-width: 0; }
-.team { flex: none; display: block; background: #fff; padding: 4px 9px; border-radius: var(--r); }
+.team { flex: none; display: block; background: var(--plate); padding: 4px 9px; border-radius: var(--r); }
 .team img { display: block; width: 84px; height: 35px; }
 .product { display: inline-flex; flex-direction: column; gap: 4px; min-width: 0; }
-.word { display: flex; justify-content: space-between; font: 500 26px/.9 var(--font-display); color: #fff; }
+.word { display: flex; justify-content: space-between; font: 500 26px/.9 var(--font-display); color: var(--on-brand); }
 .word i { font-style: normal; }
-.bar { background: var(--brand); color: #fff; font: 500 8.5px/1 var(--font-display); padding: 3px 6px 4px; white-space: nowrap; }
+.bar { background: var(--brand); color: var(--on-brand); font: 500 8.5px/1 var(--font-display); padding: 3px 6px 4px; white-space: nowrap; }
 .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
 .dsel { display: flex; align-items: center; gap: 6px; color: var(--ink-3); font-size: 11.5px; }
 
@@ -113,7 +115,7 @@ input.num { width: 64px; padding: 2px 6px; border: 1px solid var(--line-2); bord
 .lg { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .lg .k { font: 11px var(--font-mono); color: var(--ink-2); } .lg .v { font: 11px var(--font-mono); color: var(--ink-3); }
 .lg .bar { width: 96px; height: 6px; border-radius: 1px; }
-.lg .sw { width: 10px; height: 6px; background: #545a61; }
+.lg .sw { width: 10px; height: 6px; background: var(--ext); }
 .shp { display: inline-flex; align-items: center; gap: 2px; color: var(--ink-3); margin-right: 6px; font: 11px var(--font-mono); } .shp canvas { width: 16px; height: 16px; }
 .tablewrap { flex: 0 0 auto; max-height: 26%; min-height: 90px; overflow: auto; border-top: 1px solid var(--line); }
 table { border-collapse: collapse; width: 100%; font-size: 11.5px; }
@@ -121,13 +123,13 @@ table { border-collapse: collapse; width: 100%; font-size: 11.5px; }
 #st-table th.n { text-align: right; }
 #st-table td { padding: 3px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; color: var(--ink-2); font-family: var(--font-mono); font-size: 11px; }
 #st-table tbody tr { cursor: pointer; } #st-table tbody tr:hover td { background: var(--raised); }
-#st-table tr.on td { color: var(--ink); background: rgba(92, 200, 240, .06); }
-.tg { display: inline-block; width: 14px; color: var(--acc); font: 500 11px var(--font-mono); }
+#st-table tr.on td { color: var(--ink); font-weight: 500; } #st-table tr.on td:first-child { box-shadow: inset 2px 0 0 var(--ink); }
+.tg { display: inline-block; width: 14px; color: var(--ink); font: 500 11px var(--font-mono); }
 
 /* ---- detail ---- */
 #sel-head { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
 .chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line-2); background: var(--raised); border-radius: var(--r); padding: 2px 7px; cursor: pointer; font: 11.5px var(--font-mono); }
-.chip b { color: var(--acc); font-weight: 500; } .chip span { color: var(--ink-3); }
+.chip b { color: var(--ink); font-weight: 500; } .chip span { color: var(--ink-3); }
 table.ro { margin-top: 8px; }
 .ro td, .ro th { padding: 2px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
 .ro tr.h th { text-align: left; font-weight: 500; color: var(--ink); padding-top: 8px; border-bottom: 1px solid var(--line-2); }
@@ -139,13 +141,13 @@ table.ro { margin-top: 8px; }
 #charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 #charts > .na { grid-column: 1 / -1; }
 .chart { margin: 0; } .chart figcaption { font: 11px var(--font-mono); color: var(--ink-2); margin-bottom: 2px; }
-.chart.cur figcaption { color: var(--acc); }
+.chart.cur figcaption { color: var(--ink); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
 .chart svg { display: block; width: 100%; height: auto; background: var(--well); border: 1px solid var(--line); border-radius: var(--r); cursor: crosshair; }
 .chart text { font: 9px var(--font-mono); fill: var(--ink-3); }
 .chart .grid { stroke: rgba(228, 231, 234, .06); } .chart .axis { stroke: var(--line-2); }
 .chart .ctx { fill: none; stroke: rgba(164, 171, 179, .18); stroke-width: 1; }
 .chart .ln { fill: none; stroke: var(--acc); stroke-width: 1.5; stroke-linejoin: round; }
-.chart .ext { fill: none; stroke: #545a61; stroke-width: 1.2; stroke-dasharray: 2 2; }
+.chart .ext { fill: none; stroke: var(--ext); stroke-width: 1.2; stroke-dasharray: 2 2; }
 .chart .xh { stroke: var(--ink-2); stroke-width: .8; stroke-dasharray: 2 2; pointer-events: none; }
 #readout { margin-top: 6px; } #readout th { font-weight: 500; color: var(--ink-3); text-align: left; padding: 2px 4px; border-bottom: 1px solid var(--line); white-space: nowrap; font-size: 11px; } #readout th.n { text-align: right; }
 #readout td { padding: 2px 4px; color: var(--ink); white-space: nowrap; font: 11px var(--font-mono); }
@@ -162,18 +164,18 @@ dialog::backdrop { background: rgba(5, 6, 8, .7); }
 .dlg-body p { max-width: 80ch; color: var(--ink-2); } .dlg-body .lead { color: var(--ink-2); }
 .dlg-body h3 { font-size: 12px; margin-bottom: 4px; }
 #drop { border: 1px dashed var(--line-2); border-radius: var(--r); padding: 14px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--well); }
-#drop.over { border-color: var(--acc); }
+#drop.over { border-color: var(--ink); }
 #drop .picks { display: flex; gap: 6px; }
 .filebtn { position: relative; overflow: hidden; display: inline-block; } .filebtn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 0; }
 .filebtn:focus-within { outline: 1px solid var(--acc); outline-offset: 1px; }
 .verdict { padding: 6px 9px; border-radius: var(--r); border: 1px solid var(--line-2); border-left-width: 3px; max-width: none !important; color: var(--ink) !important; }
-.verdict.good { border-left-color: var(--acc); } .verdict.warn { border-left-color: var(--warn); } .verdict.crit { border-left-color: var(--crit); }
+.verdict.good { border-left-color: var(--ink-2); } .verdict.warn { border-left-color: var(--warn); } .verdict.crit { border-left-color: var(--crit); }
 .report th, .cols th { text-align: left; font-weight: 500; color: var(--ink-3); padding: 4px 6px; border-bottom: 1px solid var(--line-2); white-space: nowrap; }
 .report td, .cols td { padding: 4px 6px; border-bottom: 1px solid var(--line); vertical-align: top; color: var(--ink-2); }
 .report ul { margin: 2px 0 0; padding-left: 14px; } .report .sum { color: var(--ink); font-family: var(--font-mono); font-size: 11px; }
 .pill { display: inline-block; font: 10px/1 var(--font-mono); border: 1px solid var(--line-2); border-radius: var(--r); padding: 2px 4px; color: var(--ink-2); }
-.pill i { display: none; } .tone-good { color: var(--acc); } .tone-warn { color: var(--warn); } .tone-crit { color: var(--crit); } .tone-none { color: var(--ink-3); }
-.m-error { color: #e48784; } .m-warn { color: var(--warn); } .m-info { color: var(--ink-3); }
+.pill i { display: none; } .tone-good { color: var(--ink); } .tone-warn { color: var(--warn); } .tone-crit { color: var(--crit); } .tone-none { color: var(--ink-3); }
+.m-error { color: var(--err-text); } .m-warn { color: var(--warn); } .m-info { color: var(--ink-3); }
 .dlg-foot { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
 #saved ul { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 4px; } #saved li { display: flex; gap: 8px; align-items: center; } #saved li span { flex: 1; font-family: var(--font-mono); font-size: 11.5px; }
 .tree { background: var(--well); border: 1px solid var(--line); border-radius: var(--r); padding: 8px 12px; display: grid; gap: 2px; font-family: var(--font-mono); } .tree div { display: flex; gap: 12px; padding-left: 16px; align-items: baseline; } .tree div span { color: var(--ink-3); font-size: 11px; }
@@ -891,11 +893,6 @@ function makeRamp(stops) {                      // stops: [[t, '#hex'], ...] -> 
   const S = stops.map(([t, h]) => [t, hex2rgb(h)]);
   return t => { t = t < 0 ? 0 : t > 1 ? 1 : (Number.isNaN(t) ? 0 : t); for (let i = 1; i < S.length; i++) if (t <= S[i][0]) return mix(S[i - 1][1], S[i][1], (t - S[i - 1][0]) / (S[i][0] - S[i - 1][0] || 1)); return S[S.length - 1][1]; };
 }
-function hueRamp(hue) {                         // one hue, dark (low) to light (high), tuned for the dark scene
-  const h = hex2rgb(hue), lo = mix(h, [10, 14, 20], 0.62), hi = mix(h, [255, 255, 255], 0.82);
-  const toHex = c => '#' + c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
-  return makeRamp([[0, toHex(lo)], [0.5, hue], [1, toHex(hi)]]);
-}
 
 'use strict';
 /* =====================================================================================
@@ -903,11 +900,16 @@ function hueRamp(hue) {                         // one hue, dark (low) to light 
    ===================================================================================== */
 const $ = s => document.querySelector(s);
 const HWATER = 0.62;                                   // scene height of the water column
-const ACC = '#5cc8f0';                                 // the one accent: selection and focus
-const SEL = [ACC, ACC, ACC];                           // compared stations share the accent; told apart by tag and dash
-const TAG = ['A', 'B', 'C'], DASH = ['', '5 3', '1.5 2.5'];
-const INK = '#e4e7ea', INK2 = '#a4abb3', INK3 = '#6d757e', BG = '#0e1013';
-const GREY = [84, 90, 97];                          // extended (not measured) sections
+const TAG = ['A', 'B', 'C'], DASH = ['', '5 3', '1.5 2.5'];   // compared stations: told apart by tag and dash, never by colour
+const STN = '#c3c8cd';                                 // station markers in the scene and legend
+// Chrome colours for the 2D overlay and the WebGL clear colour come from the CSS tokens (read once in initScene).
+// Selection and focus are neutral ink; cyan is reserved for data (the field scale).
+let INK = '#e4e7ea', INK2 = '#a4abb3', INK3 = '#6d757e', BG = '#0e1013', EXT = [84, 90, 97];   // EXT: extended (not measured) sections
+function readTokens() {
+  const cs = getComputedStyle(document.documentElement), t = (n, d) => cs.getPropertyValue(n).trim() || d;
+  INK = t('--ink', INK); INK2 = t('--ink-2', INK2); INK3 = t('--ink-3', INK3); BG = t('--bg', BG); EXT = hex2rgb(t('--ext', '#545a61'));
+}
+const alpha = (hex, a) => { const c = hex2rgb(hex); return `rgba(${c[0]},${c[1]},${c[2]},${a})`; };
 const DEPTH_TICKS = [0, 10, 25, 50, 100, 150, 200, 300, 500, 750, 1000, 1500, 2000, 3000, 4000, 5000, 6000, 8000, 10000];
 
 const S = {
@@ -918,8 +920,9 @@ const S = {
 };
 let R = null, ovCtx = null, dpr = 1, drawQueued = false;
 
-// One scale for every measured field (dark slate to cyan to near-white); the seafloor is neutral grey relief.
-const FIELD = makeRamp([[0, '#1b2a35'], [0.35, '#1f5f7a'], [0.7, '#4fb3d9'], [1, '#e8f7fd']]);
+// One scale for every measured field (slate to cyan to near-white); the seafloor is neutral grey relief.
+// The lowest stop stays >= 2:1 against --bg so low values read as data, not as missing.
+const FIELD = makeRamp([[0, '#2a4a5c'],[0.35, '#1f5f7a'], [0.7, '#4fb3d9'], [1, '#e8f7fd']]);
 const RAMP = {
   depth: makeRamp([[0, '#8d949b'], [0.5, '#5d646b'], [1, '#30353a']]),
   land: makeRamp([[0, '#3a3d40'], [1, '#585c60']]),
@@ -985,7 +988,7 @@ function buildColumns() {
     const x = sx(s.x), z = sz(s.y); let prev = -1; const lv = [];
     for (let i = 0; i < a.length; i++) {
       if (Number.isNaN(a[i]) || (f[i] === 1 && !S.showExt)) continue;
-      const y = sy(d[i]), c = f[i] === 1 ? GREY : FIELD((a[i] - lo) / (hi - lo));
+      const y = sy(d[i]), c = f[i] === 1 ? EXT : FIELD((a[i] - lo) / (hi - lo));
       P.push(x - w, y, z - w, x + w, y, z - w, x + w, y, z + w, x - w, y, z + w);
       for (let k = 0; k < 4; k++) C.push(c[0], c[1], c[2], 255);
       if (prev >= 0) for (let k = 0; k < 4; k++) { const k2 = (k + 1) % 4; I.push(prev + k, prev + k2, nv + k2, prev + k, nv + k2, nv + k); }
@@ -1051,7 +1054,7 @@ function marker(ctx, shape, x, y, r, fill, stroke, lw = 1.2) {
   ctx.fillStyle = fill; ctx.fill(); if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
 }
 function label(ctx, text, x, y, color = INK, align = 'left') {
-  ctx.textAlign = align; ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(14,16,19,.9)'; ctx.lineJoin = 'round'; ctx.strokeText(text, x, y); ctx.fillStyle = color; ctx.fillText(text, x, y);
+  ctx.textAlign = align; ctx.lineWidth = 3.5; ctx.strokeStyle = alpha(BG, 0.9); ctx.lineJoin = 'round'; ctx.strokeText(text, x, y); ctx.fillStyle = color; ctx.fillText(text, x, y);
 }
 function niceStep(range, target) { const raw = range / target, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p; return (f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10) * p; }
 
@@ -1063,37 +1066,40 @@ function drawOverlay() {
   // frame: sea surface, window floor, verticals
   const cs = [[-ax, az], [ax, az], [ax, -az], [-ax, -az]];
   for (let i = 0; i < 4; i++) { const a = cs[i], b = cs[(i + 1) % 4];
-    line(P(a[0], 0, a[1]), P(b[0], 0, b[1]), 'rgba(226,232,240,.42)', 1); line(P(a[0], -HWATER, a[1]), P(b[0], -HWATER, b[1]), 'rgba(226,232,240,.14)', 1); line(P(a[0], 0, a[1]), P(a[0], -HWATER, a[1]), 'rgba(226,232,240,.14)', 1); }
+    line(P(a[0], 0, a[1]), P(b[0], 0, b[1]), alpha(INK, 0.42), 1); line(P(a[0], -HWATER, a[1]), P(b[0], -HWATER, b[1]), alpha(INK, 0.14), 1); line(P(a[0], 0, a[1]), P(a[0], -HWATER, a[1]), alpha(INK, 0.14), 1); }
   // depth ticks on the left-most vertical edge; lon and lat ticks on the two surface edges that do not touch it
   const edge = cs.map(c => ({c, p: P(c[0], 0, c[1])})).filter(e => e.p[2]).sort((a, b) => a.p[0] - b.p[0])[0];
   if (edge) { let lastY = -99;
     for (const d of DEPTH_TICKS) { if (d > S.win) break; const p = P(edge.c[0], sy(d), edge.c[1]); if (!p[2] || p[1] - lastY < 14) continue; lastY = p[1];
-      line(p, [p[0] - 5, p[1], true], 'rgba(226,232,240,.5)'); label(ctx, d === 0 ? '0 m' : fmtInt(d), p[0] - 8, p[1], INK3, 'right'); }
+      line(p, [p[0] - 5, p[1], true], alpha(INK, 0.5)); label(ctx, d === 0 ? '0 m' : fmtInt(d), p[0] - 8, p[1], INK3, 'right'); }
     const g = ds.grid, centre = P(0, 0, 0), front = cs.map(c => ({c, p: P(c[0], 0, c[1])})).filter(e => e.p[2]).sort((a, b) => b.p[1] - a.p[1])[0], zEdge = front.c[1], xEdge = front.c[0];
     const foot = P(edge.c[0], -HWATER, edge.c[1]), inBand = pt => pt[0] < edge.p[0] + 62 && pt[1] > edge.p[1] - 14 && pt[1] < (foot[2] ? foot[1] : edge.p[1]) + 14;
     const tick = (pt, text, clear) => { if (!pt[2] || !centre[2] || inBand(pt) || (clear && Math.hypot(pt[0] - front.p[0], pt[1] - front.p[1]) < 34)) return;
-      let dx = pt[0] - centre[0], dy = pt[1] - centre[1]; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l; line(pt, [pt[0] + dx * 5, pt[1] + dy * 5, true], 'rgba(226,232,240,.5)'); label(ctx, text, pt[0] + dx * 10, pt[1] + dy * 10 + 1, INK3, dx > 0.35 ? 'left' : dx < -0.35 ? 'right' : 'center'); };
+      let dx = pt[0] - centre[0], dy = pt[1] - centre[1]; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l; line(pt, [pt[0] + dx * 5, pt[1] + dy * 5, true], alpha(INK, 0.5)); label(ctx, text, pt[0] + dx * 10, pt[1] + dy * 10 + 1, INK3, dx > 0.35 ? 'left' : dx < -0.35 ? 'right' : 'center'); };
     const deg = (f, v, step) => f(Math.abs(v) < step / 1000 ? 0 : v).replace(/\d+\.\d+/, m => (+m).toFixed(step < 0.1 ? 2 : step < 1 ? 1 : 0));
     const stepLon = niceStep(g.lon1 - g.lon0, 4); for (let v = Math.ceil(g.lon0 / stepLon - 1e-6) * stepLon; v <= g.lon1 + 1e-9; v += stepLon) tick(P(sx(ds.X(v)), 0, zEdge), deg(fmtLon, v, stepLon), false);
     const stepLat = niceStep(g.lat1 - g.lat0, 4); for (let v = Math.ceil(g.lat0 / stepLat - 1e-6) * stepLat; v <= g.lat1 + 1e-9; v += stepLat) tick(P(xEdge, 0, sz(ds.Y(v))), deg(fmtLat, v, stepLat), true);
   }
   const picks = S.picks = [];
   // ship track
-  if (visibleSlot('stations') && S.track && ds.track.length > 1) { ctx.beginPath(); let pen = false; for (const t of ds.track) { const p = P(sx(t.x), 0, sz(t.y)); if (!p[2]) { pen = false; continue; } ctx[pen ? 'lineTo' : 'moveTo'](p[0], p[1]); pen = true; } ctx.strokeStyle = 'rgba(228,231,234,.35)'; ctx.lineWidth = 1; ctx.setLineDash([4, 3]); ctx.stroke(); ctx.setLineDash([]); }
+  if (visibleSlot('stations') && S.track && ds.track.length > 1) { ctx.beginPath(); let pen = false; for (const t of ds.track) { const p = P(sx(t.x), 0, sz(t.y)); if (!p[2]) { pen = false; continue; } ctx[pen ? 'lineTo' : 'moveTo'](p[0], p[1]); pen = true; } ctx.strokeStyle = alpha(INK, 0.35); ctx.lineWidth = 1; ctx.setLineDash([4, 3]); ctx.stroke(); ctx.setLineDash([]); }
   // where each cast meets an interpolated surface
-  { const info = S.surfInfo; if (info && fieldVisible()) for (const q of info.pts) { const p = P(sx(q.x), sy(q.d), sz(q.y)); if (!p[2]) continue; marker(ctx, 'circle', p[0], p[1], 2.6, '#e4e7ea', 'rgba(14,16,19,.9)', 1); picks.push({x: p[0], y: p[1], r: 5, kind: 'cross', ref: q, info}); } }
+  { const info = S.surfInfo; if (info && fieldVisible()) for (const q of info.pts) { const p = P(sx(q.x), sy(q.d), sz(q.y)); if (!p[2]) continue; marker(ctx, 'circle', p[0], p[1], 2.6, INK, alpha(BG, 0.9), 1); picks.push({x: p[0], y: p[1], r: 5, kind: 'cross', ref: q, info}); } }
   // biology samples
   if (visibleSlot('biology')) { const rmax = Math.max(...ds.samples.map(b => b.richness), 1), hmax = Math.max(...ds.samples.map(b => b.shannon || 0), 0.001);
-    for (const b of ds.samples) { if (b.depth > S.win) continue; const p = P(sx(b.x), sy(b.depth), sz(b.y)), top = P(sx(b.x), 0, sz(b.y)); if (!p[2]) continue; line(top, p, 'rgba(228,231,234,.22)', 1);
+    for (const b of ds.samples) { if (b.depth > S.win) continue; const p = P(sx(b.x), sy(b.depth), sz(b.y)), top = P(sx(b.x), 0, sz(b.y)); if (!p[2]) continue; line(top, p, alpha(INK, 0.22), 1);
       const r = 3.5 + 9 * Math.sqrt(b.richness / rmax), foc = S.bioFocus === b;
-      ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 6.2832); ctx.fillStyle = 'rgba(228,231,234,.08)'; ctx.fill(); ctx.strokeStyle = foc ? ACC : 'rgba(228,231,234,.7)'; ctx.lineWidth = foc ? 1.8 : 1; ctx.stroke();
+      ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 6.2832); ctx.fillStyle = alpha(INK, 0.08); ctx.fill();
+      if (foc) { ctx.strokeStyle = alpha(BG, 0.95); ctx.lineWidth = 4; ctx.stroke(); }          // focused sample: 2 px ink ring on a dark keyline
+      ctx.strokeStyle = foc ? INK : alpha(INK, 0.7); ctx.lineWidth = foc ? 2 : 1; ctx.stroke();
       picks.push({x: p[0], y: p[1], r, kind: 'bio', ref: b}); } }
   // stations
   if (visibleSlot('stations')) for (const s of ds.stations) {
     const p = P(sx(s.x), 0, sz(s.y)); if (!p[2]) continue; const si = S.sel.indexOf(s.id), hov = S.hover && S.hover.kind === 'station' && S.hover.ref === s;
-    if (si >= 0) { const fl = Number.isNaN(s.floor) ? S.win : Math.min(Math.max(s.floor, 0), S.win), q = P(sx(s.x), sy(fl), sz(s.y)); line(p, q, ACC, 1, [2, 3]); }
-    marker(ctx, shapeOf(s.type), p[0], p[1], si >= 0 ? 5.2 : 4, si >= 0 ? ACC : '#c3c8cd', 'rgba(14,16,19,.95)');
-    if (si >= 0 || hov || S.labels) label(ctx, si >= 0 ? `${TAG[si]}  ${s.id}` : s.id, p[0] + 10, p[1] - 8, si >= 0 ? ACC : hov ? INK : INK2);
+    if (si >= 0) { const fl = Number.isNaN(s.floor) ? S.win : Math.min(Math.max(s.floor, 0), S.win), q = P(sx(s.x), sy(fl), sz(s.y)); line(p, q, INK2, 1, [2, 3]); }
+    marker(ctx, shapeOf(s.type), p[0], p[1], si >= 0 ? 5.2 : 4, si >= 0 ? INK : STN, alpha(BG, 0.95));
+    if (si >= 0) { ctx.beginPath(); ctx.arc(p[0], p[1], 10, 0, 6.2832); ctx.strokeStyle = alpha(BG, 0.95); ctx.lineWidth = 4; ctx.stroke(); ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.stroke(); }   // selected: 2 px ink ring, 1 px dark keyline each side
+    if (si >= 0 || hov || S.labels) label(ctx, si >= 0 ? `${TAG[si]}  ${s.id}` : s.id, p[0] + (si >= 0 ? 14 : 10), p[1] - (si >= 0 ? 10 : 8), si >= 0 || hov ? INK : INK2);
     picks.push({x: p[0], y: p[1], r: 8, kind: 'station', ref: s});
   }
   const north = P(0, 0, -az), c0 = P(0, 0, 0); if (north[2] && c0[2]) { const dx = north[0] - c0[0], dy = north[1] - c0[1], l = Math.hypot(dx, dy) || 1; label(ctx, 'N', north[0] + dx / l * 14, north[1] + dy / l * 14, INK2, 'center'); }
@@ -1133,10 +1139,11 @@ function resetCamera(c) {
   if (c && Array.isArray(c.focus)) { cam.tx = sx(ds.X(c.focus[0])); cam.tz = sz(ds.Y(c.focus[1])); }
 }
 function initScene() {
+  readTokens();
   const wrap = $('#scene-wrap'), glc = $('#gl'), ov = $('#ov');
   try { R = createRenderer(glc); } catch (e) { R = null; }
   if (!R) { $('#nogl').hidden = false; glc.style.display = 'none'; ov.style.display = 'none'; return; }
-  R.setBg([14 / 255, 16 / 255, 19 / 255]); ovCtx = ov.getContext('2d');
+  R.setBg(hex2rgb(BG).map(v => v / 255)); ovCtx = ov.getContext('2d');
   const fit = () => { const r = wrap.getBoundingClientRect(); dpr = Math.min(2, window.devicePixelRatio || 1); R.resize(r.width, r.height, dpr); ov.width = Math.round(r.width * dpr); ov.height = Math.round(r.height * dpr); requestDraw(); };
   new ResizeObserver(fit).observe(wrap); fit();
   const ptrs = new Map(); let moved = 0, pinch = 0, mode = 'rot';
@@ -1295,7 +1302,7 @@ function renderLegend() {
     out.push(`<div class="lg">${types.map(t => `<span class="shp"><canvas width="16" height="16" data-shape="${shapeOf(t)}"></canvas>${esc(t)}</span>`).join('')}</div>`); }
   if (S.vscale !== 'sqrt') out.push(`<div class="lg"><span class="v">vertical exaggeration ≈ ${fmtInt(HWATER * Math.max(ds.halfX, ds.halfY) / (S.win / 1000))}×</span></div>`);
   $('#legend').innerHTML = out.join('');
-  for (const c of document.querySelectorAll('#legend canvas')) { const x = c.getContext('2d'); x.clearRect(0, 0, 16, 16); marker(x, c.dataset.shape, 8, 8, 4, '#c3c8cd', 'rgba(14,16,19,.9)'); }
+  for (const c of document.querySelectorAll('#legend canvas')) { const x = c.getContext('2d'); x.clearRect(0, 0, 16, 16); marker(x, c.dataset.shape, 8, 8, 4, STN, alpha(BG, 0.9)); }
 }
 
 /* ---------- station table ---------------------------------------------------------- */
