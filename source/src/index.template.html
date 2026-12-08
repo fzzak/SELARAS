@@ -22,6 +22,7 @@
     </div>
   </div>
   <div class="top-actions">
+    <label class="view" for="view-select"><span class="k">View</span><select id="view-select"></select></label>
     <label class="dsel" for="ds-select">Dataset <select id="ds-select"></select></label>
     <button type="button" class="btn" id="btn-load">Open…</button>
     <button type="button" class="btn" id="btn-format">Format spec</button>
@@ -35,13 +36,15 @@
     <p class="credit">SELARAS is developed by DIMIDIATUS: Dillon Hutama and Faiz Abdullah.</p>
   </aside>
   <section class="stage" aria-label="Scene and station table">
-    <div class="scene-bar"><div id="tools"></div><label class="view" for="view-select"><span class="k">View</span><select id="view-select"></select></label></div>
+    <div class="scene-bar"><div id="tools"></div></div>
     <div id="story-text" hidden></div>
+    <p id="story-note" class="story-note" hidden>View set the field, layers and selection.</p>
     <div class="scene-wrap" id="scene-wrap">
       <canvas id="gl"></canvas>
       <canvas id="ov" aria-label="3D scene of the seafloor, water column, currents, biology samples and stations. Drag to rotate, scroll to zoom, shift-drag to move, arrow keys also rotate. Every station is also listed in the table below."></canvas>
       <div id="tip" role="status"></div>
-      <div class="scene-hint">drag rotate · wheel zoom · shift-drag pan · 0 reset</div>
+      <div class="scene-hint" id="scene-hint">Drag to rotate, scroll to zoom<br>Shift-drag to pan, 0 to reset</div>
+      <p id="scene-empty" hidden>All layers hidden. Turn a slot on in the left panel.</p>
       <div id="nogl" hidden><p>This browser cannot draw the 3D scene because WebGL is switched off.<br>The station table and profile charts still work.</p></div>
     </div>
     <div id="legend" aria-label="Legend"></div>
@@ -50,10 +53,11 @@
   <aside class="detail" aria-label="Selected stations">
     <h2>Selection</h2>
     <div id="sel-head"></div>
-    <div id="linked"></div>
+    <p id="sel-note" role="status" hidden></p>
     <h2>Profiles</h2>
     <div id="charts"></div>
     <div class="readwrap" id="readout"></div>
+    <div id="linked"></div>
     <div id="bio"></div>
   </aside>
 </main>

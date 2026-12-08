@@ -140,7 +140,7 @@ function buildCurrents() {
   });
   if (R) R.setMesh('cur', {pos: P, col: C, idx: I});
 }
-function rebuildScene() { buildFloor(); buildColumns(); buildSurfaces(); buildCurrents(); requestDraw(); }
+function rebuildScene() { const empty = $('#scene-empty'); if (empty) empty.hidden = SLOTS.some(s => S.show[s.id]); buildFloor(); buildColumns(); buildSurfaces(); buildCurrents(); requestDraw(); }
 
 /* ---------- 2D overlay: frame, track, markers, labels ------------------------------ */
 const SHAPE = {ctd: 'circle', rov: 'diamond', dive: 'diamond', xbt: 'triangle', edna: 'star', water: 'square', net: 'tridown', camera: 'cross', model: 'dot'};
@@ -157,7 +157,12 @@ function marker(ctx, shape, x, y, r, fill, stroke, lw = 1.2) {
   if (shape === 'ring' || shape === 'cross') { ctx.strokeStyle = fill; ctx.lineWidth = 1.6; ctx.stroke(); return; }
   ctx.fillStyle = fill; ctx.fill(); if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
 }
-function label(ctx, text, x, y, color = INK, align = 'left') {
+/* Every overlay label registers its box; a station label that would overlap one already drawn
+   is nudged up or down. Drawing only: markers, picking and selection are unchanged. */
+function labelBox(ctx, text, x, y, align) { const w = ctx.measureText(text).width + 4, h = 13; return {x: align === 'right' ? x - w + 2 : align === 'center' ? x - w / 2 : x - 2, y: y - h / 2, w, h}; }
+const boxHit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+function label(ctx, text, x, y, color = INK, align = 'left', kind = 'axis') {
+  if (S.labelBoxes) { const b = labelBox(ctx, text, x, y, align); b.kind = kind; S.labelBoxes.push(b); }
   ctx.textAlign = align; ctx.lineWidth = 3.5; ctx.strokeStyle = alpha(BG, 0.9); ctx.lineJoin = 'round'; ctx.strokeText(text, x, y); ctx.fillStyle = color; ctx.fillText(text, x, y);
 }
 function niceStep(range, target) { const raw = range / target, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p; return (f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10) * p; }
@@ -166,6 +171,8 @@ function drawOverlay() {
   const ctx = ovCtx, ds = S.ds; if (!ctx || !ds || !R) return; const [W, Hh] = R.size;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, Hh); ctx.font = '10.5px "IBM Plex Mono", ui-monospace, monospace'; ctx.textBaseline = 'middle';
   const ax = ds.halfX * S.k, az = ds.halfY * S.k, P = (x, y, z) => R.project(x, y, z);
+  S.labelBoxes = []; const hint = $('#scene-hint');
+  if (hint && hint.offsetParent) { const a = hint.getBoundingClientRect(), o = $('#ov').getBoundingClientRect(); S.labelBoxes.push({x: a.left - o.left, y: a.top - o.top, w: a.width, h: a.height, kind: 'hint'}); }
   const line = (a, b, style, lw = 1, dash) => { if (!a[2] || !b[2]) return; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.strokeStyle = style; ctx.lineWidth = lw; ctx.setLineDash(dash || []); ctx.stroke(); ctx.setLineDash([]); };
   // frame: sea surface, window floor, verticals
   const cs = [[-ax, az], [ax, az], [ax, -az], [-ax, -az]];
@@ -198,14 +205,19 @@ function drawOverlay() {
       ctx.strokeStyle = foc ? INK : alpha(INK, 0.7); ctx.lineWidth = foc ? 2 : 1; ctx.stroke();
       picks.push({x: p[0], y: p[1], r, kind: 'bio', ref: b}); } }
   // stations
+  const stLabels = [];
   if (visibleSlot('stations')) for (const s of ds.stations) {
     const p = P(sx(s.x), 0, sz(s.y)); if (!p[2]) continue; const si = S.sel.indexOf(s.id), hov = S.hover && S.hover.kind === 'station' && S.hover.ref === s;
     if (si >= 0) { const fl = Number.isNaN(s.floor) ? S.win : Math.min(Math.max(s.floor, 0), S.win), q = P(sx(s.x), sy(fl), sz(s.y)); line(p, q, INK2, 1, [2, 3]); }
     marker(ctx, shapeOf(s.type), p[0], p[1], si >= 0 ? 5.2 : 4, si >= 0 ? INK : STN, alpha(BG, 0.95));
     if (si >= 0) { ctx.beginPath(); ctx.arc(p[0], p[1], 10, 0, 6.2832); ctx.strokeStyle = alpha(BG, 0.95); ctx.lineWidth = 4; ctx.stroke(); ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.stroke(); }   // selected: 2 px ink ring, 1 px dark keyline each side
-    if (si >= 0 || hov || S.labels) label(ctx, si >= 0 ? `${TAG[si]}  ${s.id}` : s.id, p[0] + (si >= 0 ? 14 : 10), p[1] - (si >= 0 ? 10 : 8), si >= 0 || hov ? INK : INK2);
+    if (si >= 0 || hov || S.labels) stLabels.push({text: si >= 0 ? `${TAG[si]}  ${s.id}` : s.id, x: p[0] + (si >= 0 ? 14 : 10), y: p[1] - (si >= 0 ? 10 : 8), color: si >= 0 || hov ? INK : INK2, rank: si >= 0 ? si : hov ? 3 : 4});
     picks.push({x: p[0], y: p[1], r: 8, kind: 'station', ref: s});
   }
+  // station labels last, selected first, each nudged vertically off any label already drawn
+  for (const L of stLabels.sort((a, b) => a.rank - b.rank)) { let y = L.y;
+    for (const dy of [0, -13, 13, -26, 26, -39, 39]) { const b = labelBox(ctx, L.text, L.x, L.y + dy, 'left'); if (!S.labelBoxes.some(o => boxHit(o, b))) { y = L.y + dy; break; } }
+    label(ctx, L.text, L.x, y, L.color, 'left', 'station'); }
   const north = P(0, 0, -az), c0 = P(0, 0, 0); if (north[2] && c0[2]) { const dx = north[0] - c0[0], dy = north[1] - c0[1], l = Math.hypot(dx, dy) || 1; label(ctx, 'N', north[0] + dx / l * 14, north[1] + dy / l * 14, INK2, 'center'); }
 }
 const clampZoom = z => Math.max(0.4, Math.min(12, z));
@@ -238,8 +250,10 @@ function showTip(h, mx, my) {
 }
 
 /* ---------- camera interaction ------------------------------------------------------ */
+const NARROW_TY = 0.75;
 function resetCamera(c) {
   const cam = R.cam, ds = S.ds; cam.az = ((c && c.az) ?? -28) * Math.PI / 180; cam.el = ((c && c.el) ?? 30) * Math.PI / 180; S.zoom = (c && c.zoom) || 1; cam.tx = 0; cam.tz = 0; cam.ty = -HWATER * 0.5;
+  if (!c && R.size[0] < 560) cam.ty = -HWATER * NARROW_TY;   // phones, default view only: frame the model vertically (guided views keep their camera)
   if (c && Array.isArray(c.focus)) { cam.tx = sx(ds.X(c.focus[0])); cam.tz = sz(ds.Y(c.focus[1])); }
 }
 function initScene() {

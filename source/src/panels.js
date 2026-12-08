@@ -4,7 +4,7 @@
    table, the per-station readout, profile charts, the loader and the format spec.
    Colour is reserved for the measured field; everything else is neutral.
    ===================================================================================== */
-const TAGS = {measured: 'MEAS', 'stand-in': 'STAND-IN', modelled: 'MODEL', synthetic: 'SYNTH', empty: '—', unlabelled: 'NO SRC'};
+const TAGS = {measured: 'measured', 'stand-in': 'stand-in', modelled: 'modelled', synthetic: 'synthetic', empty: '—', unlabelled: 'no source'};
 const tag = st => `<span class="tag t-${st}" title="${esc(STATUS[st].hint)}">${TAGS[st]}</span>`;
 const pill = tag;                                       // the format page uses the same tag
 const primary = () => { const id = S.selOrder[S.selOrder.length - 1]; return id ? S.ds.byId.get(id) : null; };
@@ -14,11 +14,12 @@ const num = (v, d, u) => (v === undefined || v === null || Number.isNaN(v)) ? '<
 function toggleSelect(id, keep) {
   const i = S.sel.indexOf(id);
   if (i >= 0) { if (keep) return; S.sel[i] = null; S.selOrder = S.selOrder.filter(x => x !== id); }
-  else { let slot = S.sel.indexOf(null); if (slot < 0) { const old = S.selOrder.shift(); slot = S.sel.indexOf(old); } S.sel[slot] = id; S.selOrder.push(id); }
+  S.selNote = '';
+  if (i < 0) { let slot = S.sel.indexOf(null); if (slot < 0) { const old = S.selOrder.shift(); slot = S.sel.indexOf(old); S.selNote = `${old} removed from ${TAG[slot]}; ${id} is now ${TAG[slot]}.`; } S.sel[slot] = id; S.selOrder.push(id); }
   const p = primary(); if (!p || !(S.bioFocus && p.nearBio && p.nearBio.o === S.bioFocus)) S.bioFocus = null;
   buildColumns(); requestDraw(); renderDetail(); markTable();
 }
-function clearSelection() { S.sel = [null, null, null]; S.selOrder = []; S.bioFocus = null; }
+function clearSelection() { S.sel = [null, null, null]; S.selOrder = []; S.bioFocus = null; S.selNote = ''; }
 
 /* ---------- keyboard focus across re-renders ----------------------------------------
    Several panels rebuild their HTML on every change. If the focused control is replaced,
@@ -56,7 +57,8 @@ function renderAll() { renderInfo(); renderSlots(); renderStories(); renderTools
 function refreshScene() { rebuildScene(); renderLegend(); renderDetail(); }
 
 function renderMenu() {
-  const grp = (label, list) => list.length ? `<optgroup label="${label}">${list.map(e => `<option value="${esc(e.key)}">${esc(e.ds.name)}</option>`).join('')}</optgroup>` : '';
+  const when = e => { const t = +String(e.key).split(':').pop(); if (!t) return ''; const d = new Date(t); return ` (loaded ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')})`; };
+  const grp = (label, list) => list.length ? `<optgroup label="${label}">${list.map(e => `<option value="${esc(e.key)}">${esc(e.ds.name)}${e.builtin ? '' : when(e)}</option>`).join('')}</optgroup>` : '';
   $('#ds-select').innerHTML = grp('Built in', S.entries.filter(e => e.builtin)) + grp('Loaded in this browser', S.entries.filter(e => !e.builtin));
   if (S.cur) $('#ds-select').value = S.cur.key;
 }
@@ -74,7 +76,7 @@ function renderSlots() {
   $('#slot-list').innerHTML = SLOTS.map(sl => {
     const st = ds.slots[sl.id], src = st.has ? st.source || 'No source in dataset.json' : st.note || `No ${sl.files[0]}`;
     let ctl = '';
-    if (st.has && sl.id === 'seafloor') ctl = `<div class="sub"><span class="k">Shade</span><div class="seg" role="group" aria-label="Seafloor shading">${[['depth', 'z'], ['slope', 'slope']].map(([k, l]) => `<button type="button" data-act="floor" data-v="${k}" aria-pressed="${S.floorColor === k}">${l}</button>`).join('')}</div></div>`;
+    if (st.has && sl.id === 'seafloor') ctl = `<div class="sub"><span class="k">Shade</span><div class="seg" role="group" aria-label="Seafloor shading">${[['depth', 'z'], ['slope', 'slope']].map(([k, l]) => `<button type="button" data-act="floor" data-v="${k}" aria-pressed="${S.floorColor === k}"${S.show.seafloor ? '' : ' disabled title="Seafloor is hidden"'}>${l}</button>`).join('')}</div></div>`;
     if (st.has && sl.id === 'stations') ctl = `<div class="sub"><label class="chk"><input type="checkbox" data-act="track" ${S.track ? 'checked' : ''} ${ds.track.length ? '' : 'disabled'}>track</label><label class="chk"><input type="checkbox" data-act="labels" ${S.labels ? 'checked' : ''}>all labels</label></div>`;
     return `<li class="slot${st.has ? '' : ' off'}" title="${esc(src + (st.has && st.note ? '\n' + st.note : ''))}">
       <label class="row"><input type="checkbox" data-act="show" data-slot="${sl.id}" ${S.show[sl.id] ? 'checked' : ''} ${st.has ? '' : 'disabled'} aria-label="Show ${sl.name}">
@@ -86,7 +88,7 @@ function renderSlots() {
 function onSlotInput(e) {
   const t = e.target.closest('[data-act]'); if (!t) return; const act = t.dataset.act;
   if (e.type === 'click' && t.tagName !== 'BUTTON') return; if (e.type === 'change' && t.tagName === 'BUTTON') return;
-  if (act === 'show') { S.show[t.dataset.slot] = t.checked; const f = availFields(); if (f.length && !f.includes(S.field)) { S.field = f[0]; S.iso.value = defaultIso(S.field); } renderTools(); refreshScene(); }
+  if (act === 'show') { S.show[t.dataset.slot] = t.checked; if (t.dataset.slot === 'seafloor') renderSlots(); const f = availFields(); if (f.length && !f.includes(S.field)) { S.field = f[0]; S.iso.value = defaultIso(S.field); } renderTools(); refreshScene(); }
   else if (act === 'floor') { S.floorColor = t.dataset.v; renderSlots(); buildFloor(); requestDraw(); renderLegend(); }
   else if (act === 'track') { S.track = t.checked; requestDraw(); }
   else if (act === 'labels') { S.labels = t.checked; requestDraw(); }
@@ -98,7 +100,7 @@ function renderTools() {
   const f = availFields(), V = VARS[S.field];
   $('#tools').innerHTML = (f.length ? `<span class="k">Field</span><div class="seg" role="group" aria-label="Field shown on the casts">${f.map(v => `<button type="button" data-field="${v}" aria-pressed="${S.field === v}" title="${VARS[v].label} (${VARS[v].unit})">${VARS[v].short}</button>`).join('')}</div>
     <label class="chk"><input type="checkbox" id="iso-on" ${S.iso.on ? 'checked' : ''}>iso</label><input type="number" class="num" id="iso-val" value="${S.iso.value}" step="${V.dec > 1 ? 0.1 : 1}" aria-label="Iso-surface value"><span class="u">${V.unit}</span>` : '<span class="k">No profile fields</span>')
-    + `<span class="sep"></span><span class="k">Z</span><div class="seg" role="group" aria-label="Depth axis">${[['sqrt', '√z', 'Square-root depth axis'], ['lin', 'lin', 'Linear depth axis']].map(([k, l, t]) => `<button type="button" data-vs="${k}" title="${t}" aria-pressed="${S.vscale === k}">${l}</button>`).join('')}</div>
+    + `<span class="sep"></span><span class="grp"><span class="k">Z</span><div class="seg" role="group" aria-label="Depth axis">${[['sqrt', '√z', 'Square-root depth axis'], ['lin', 'lin', 'Linear depth axis']].map(([k, l, t]) => `<button type="button" data-vs="${k}" title="${t}" aria-pressed="${S.vscale === k}">${l}</button>`).join('')}</div></span>
     <span class="k">0 – ${fmtInt(S.win)} m</span>${S.ds.casts.some(s => s.prof.flag.includes(1)) ? `<label class="chk" title="Rows flagged extended: padding added by software (e.g. sound-speed extension), not measured"><input type="checkbox" id="ext-on" ${S.showExt ? 'checked' : ''}>extended</label>` : ''}<button type="button" class="btn" id="btn-reset" title="Reset camera (0)">Reset</button>`;
 }
 function onTools(e) {
@@ -118,9 +120,10 @@ function renderStories() {
   $('#view-select').innerHTML = `<option value="-1">Free</option>` + st.map((s, i) => `<option value="${i}">${i + 1}. ${esc(s.title)}</option>`).join('');
   $('#view-select').value = String(S.story); $('#view-select').disabled = !st.length; $('#view-select').title = st.length ? '' : 'No stories in dataset.json';
   const box = $('#story-text'); if (S.story >= 0) { box.hidden = false; box.textContent = st[S.story].text || ''; } else box.hidden = true;
+  $('#story-note').hidden = S.story < 0;
 }
 function applyStory(i) {
-  S.story = i; const ds = S.ds; if (i < 0) { renderStories(); return; } const st = ds.stories[i];
+  S.story = i; S.selNote = ''; const ds = S.ds; if (i < 0) { renderStories(); return; } const st = ds.stories[i];
   if (Array.isArray(st.show)) for (const s of SLOTS) S.show[s.id] = st.show.includes(s.id) && ds.slots[s.id].has;
   const okVar = v => VARS[v] && ds.varsPresent.includes(v);
   S.iso.on = false;
@@ -179,6 +182,7 @@ function markTable() { for (const tr of document.querySelectorAll('#st-table tbo
 function renderDetail() {
   const ds = S.ds, p = primary(), ids = S.selOrder;
   $('#sel-head').innerHTML = ids.length ? ids.map(id => `<button type="button" class="chip" data-id="${esc(id)}" title="Remove ${esc(id)}"><b>${TAG[S.sel.indexOf(id)]}</b><span class="cid">${esc(id)}</span><span aria-hidden="true">×</span></button>`).join('') : '<span class="na">Select a station in the scene or table (max 3).</span>';
+  const note = $('#sel-note'); note.textContent = S.selNote || ''; note.hidden = !S.selNote;
   if (!p) { for (const k of ['#linked', '#charts', '#readout', '#bio']) $(k).innerHTML = ''; return; }
   const src = k => p[k] ? {m: p[k].o.metrics, from: p[k].o !== p ? `${esc(p[k].o.id)} @ ${fmt(p[k].km, 1)} km` : 'this station'} : {m: {}, from: '–'};
   const ph = src('nearPhys'), ch = src('nearChem'), cur = p.nearCur, bio = S.bioFocus ? {o: S.bioFocus, km: Math.hypot(S.bioFocus.x - p.x, S.bioFocus.y - p.y)} : p.nearBio;
@@ -218,7 +222,9 @@ function renderCharts() {
       return [me, ex]; };
     const ctx = ds.casts.filter(s => !S.sel.includes(s.id)).map(s => { const [me, ex] = paths(s); return `<path d="${me}${ex}" class="ctx"/>`; }).join('');
     const lines = sel.map(s => { const [me, ex] = paths(s), k = S.sel.indexOf(s.id); return `<path d="${ex}" class="ext"/><path d="${me}" class="ln"${DASH[k] ? ` stroke-dasharray="${DASH[k]}"` : ''}/>`; }).join('');
-    const xs = niceStep(hi - lo, 3); let xt = ''; for (let x = Math.ceil(lo / xs) * xs; x <= hi + 1e-9; x += xs) xt += `<line x1="${X(x)}" x2="${X(x)}" y1="${CH.t + ph}" y2="${CH.t + ph + 4}" class="axis"/><text x="${X(x)}" y="${CH.t + ph + 15}" text-anchor="middle">${+x.toFixed(4)}</text>`;
+    // x ticks: a label is skipped (its tick kept) when it would touch the previous one at 10 px mono (6.1 px a character)
+    const xs = niceStep(hi - lo, 3); let xt = '', lastR = -1e9; for (let x = Math.ceil(lo / xs) * xs; x <= hi + 1e-9; x += xs) { const t = String(+x.toFixed(4)), half = t.length * 3.05, show = X(x) - half > lastR + 8; if (show) lastR = X(x) + half;
+      xt += `<line x1="${X(x)}" x2="${X(x)}" y1="${CH.t + ph}" y2="${CH.t + ph + 4}" class="axis"/>${show ? `<text x="${X(x)}" y="${CH.t + ph + 15}" text-anchor="middle">${t}</text>` : ''}`; }
     return `<figure class="chart${v === S.field ? ' cur' : ''}"><figcaption>${V.short} <span class="u">${V.unit}</span></figcaption>
       <svg viewBox="0 0 ${CH.W} ${CH.H}" role="img" aria-label="${V.label} against depth in metres for the selected stations"><defs><clipPath id="cp-${v}"><rect x="${CH.l}" y="${CH.t}" width="${pw}" height="${ph}"/></clipPath></defs>
       ${yt}${xt}<line x1="${CH.l}" x2="${CH.l}" y1="${CH.t}" y2="${CH.t + ph}" class="axis"/><line x1="${CH.l}" x2="${CH.l + pw}" y1="${CH.t + ph}" y2="${CH.t + ph}" class="axis"/>
@@ -260,7 +266,7 @@ async function unzip(file) {
   for (let k = 0; k < n; k++) {
     if (dv.getUint32(p, true) !== 0x02014b50) throw new Error('damaged zip directory');
     const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
-    const name = dec.decode(buf.subarray(p + 46, p + 46 + nl)); p += 46 + nl + xl + cl;
+    const name = dec.decode(buf.subarray(p + 46, p + 46 + nl)).replace(/\\/g, '/'); p += 46 + nl + xl + cl;   // Windows Compress-Archive writes backslashes
     if (name.endsWith('/') || name.startsWith('__MACOSX/')) continue;
     const start = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true), raw = buf.subarray(start, start + csize);
     let data;

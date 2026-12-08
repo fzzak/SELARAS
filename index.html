@@ -75,6 +75,8 @@ input.num { width: 64px; padding: 2px 6px; border: 1px solid var(--line-2); bord
 .stage { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .slots h2, .detail h2 { font-size: 11.5px; color: var(--ink-3); font-weight: 500; margin: 16px 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .detail h2:first-child { margin-top: 0; }
+#sel-note { margin: 6px 0 0; color: var(--ink-2); font-size: 11.5px; } #sel-note[hidden] { display: none; }
+.story-note { margin: 0; padding: 4px 12px; border-bottom: 1px solid var(--line); color: var(--ink-3); font-size: 11.5px; flex: none; } .story-note[hidden] { display: none; }
 .slots h2 span { font: 11px var(--font-body); }
 
 /* ---- dataset info ---- */
@@ -103,13 +105,15 @@ input.num { width: 64px; padding: 2px 6px; border: 1px solid var(--line-2); bord
 .scene-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px 14px; flex-wrap: wrap; padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--panel); flex: none; }
 #tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 #tools .sep { width: 1px; height: 16px; background: var(--line-2); margin: 0 6px; }
-#tools .chk { margin-left: 6px; }
+.seg button:disabled { color: var(--ink-3); opacity: .55; cursor: not-allowed; }
+#tools .chk { margin-left: 6px; } #tools .grp { display: inline-flex; align-items: center; gap: 6px; }
 .view { display: flex; align-items: center; gap: 6px; min-width: 0; } .view select { max-width: 320px; }
 #story-text { padding: 6px 12px; border-bottom: 1px solid var(--line); color: var(--ink-2); font-size: 12px; flex: none; max-width: 110ch; }
 .scene-wrap { position: relative; flex: 1 1 0; min-height: 280px; background: var(--bg); overflow: hidden; }
 .scene-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #ov { cursor: grab; touch-action: none; } #ov:active { cursor: grabbing; }
-.scene-hint { position: absolute; right: 10px; bottom: 6px; color: var(--ink-3); font: 10.5px var(--font-mono); pointer-events: none; }
+.scene-hint { position: absolute; right: 10px; bottom: 6px; color: var(--ink-3); font: 11px/1.35 var(--font-body); text-align: right; pointer-events: none; }
+#scene-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 24px; color: var(--ink-2); text-align: center; pointer-events: none; } #scene-empty[hidden] { display: none; }
 #tip { position: absolute; display: none; pointer-events: none; z-index: 3; max-width: 260px; background: var(--raised); border: 1px solid var(--line-2); border-radius: var(--r); padding: 5px 8px; font: 11px/1.5 var(--font-mono); box-shadow: 0 4px 12px rgba(0, 0, 0, .5); }
 #tip b { color: var(--ink); font-weight: 500; } .t-dim { color: var(--ink-3); } .t-hint { color: var(--ink-3); }
 #nogl { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; color: var(--ink-2); } #nogl[hidden] { display: none; }
@@ -121,6 +125,7 @@ input.num { width: 64px; padding: 2px 6px; border: 1px solid var(--line-2); bord
 .shp { display: inline-flex; align-items: center; gap: 2px; color: var(--ink-3); margin-right: 6px; font: 11.5px var(--font-body); } .shp canvas { width: 16px; height: 16px; }
 .tablewrap { flex: 0 0 auto; max-height: 26%; min-height: 90px; overflow: auto; border-top: 1px solid var(--line); }
 table { border-collapse: collapse; width: 100%; font-size: 11.5px; }
+#st-table { width: auto; }   /* columns sized to their content, not stretched across the stage */
 #st-table th { position: sticky; top: 0; background: var(--panel); text-align: left; font-weight: 500; color: var(--ink-3); padding: 4px 8px; white-space: nowrap; border-bottom: 1px solid var(--line-2); z-index: 1; font-size: 11px; }
 #st-table th.n { text-align: right; }
 #st-table td { padding: 3px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; color: var(--ink-2); font-family: var(--font-mono); font-size: 11px; }
@@ -197,10 +202,19 @@ dialog::backdrop { background: rgba(5, 6, 8, .7); }
   #charts { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
 }
 @media (max-width: 760px) {
-  .team img { width: 62px; height: 26px; } .word { font-size: 19px; } .product { width: 132px; } .bar { font-size: 0; height: 5px; padding: 0; } /* phones: textless bar; full name stays in the aria-label and title */ .lockup { gap: 10px; } .top-actions { width: 100%; }
+  .team img { width: 62px; height: 26px; } .word { font-size: 19px; } .product { width: 132px; } .product .bar { font-size: 0; height: 5px; padding: 0; } /* phones: textless bar; full name stays in the aria-label and title */ .lockup { gap: 10px; } .top-actions { width: 100%; }
   .top { padding: 8px 10px; } .dsel { flex: 1 1 100%; } select { flex: 1; max-width: none; min-width: 0; }
   .app { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'stage' 'slots' 'detail'; }
-  .slots { border-right: 0; border-top: 1px solid var(--line); } .scene-wrap { height: 400px; } .scene-hint { display: none; }
+  .slots { border-right: 0; border-top: 1px solid var(--line); } .scene-wrap { height: 300px; min-height: 0; } .scene-hint { display: none; } #tools .sep { display: none; }
+  /* phones: the scene, then Selection and Profiles, then the station table, then the slot list */
+  .app { display: flex; flex-direction: column; } .stage { display: contents; }
+  .scene-bar { order: 1; } #story-text { order: 2; } .story-note { order: 3; } .scene-wrap { order: 4; } #legend { order: 5; } .detail { order: 6; } .tablewrap { order: 7; } .slots { order: 8; }
+  .detail { border-top: 1px solid var(--line); }
+}
+@media (pointer: coarse) {
+  .btn, select, input.num, .seg button, .chip, .view select, label.chk, .slot .row, #st-table tbody tr, a[href] { min-height: 44px; }
+  .btn, .seg button, .chip, label.chk, a[href] { display: inline-flex; align-items: center; } #st-table tbody tr { height: 44px; }
+  .chk input, .slot input[type=checkbox] { width: 20px; height: 20px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
@@ -216,6 +230,7 @@ dialog::backdrop { background: rgba(5, 6, 8, .7); }
     </div>
   </div>
   <div class="top-actions">
+    <label class="view" for="view-select"><span class="k">View</span><select id="view-select"></select></label>
     <label class="dsel" for="ds-select">Dataset <select id="ds-select"></select></label>
     <button type="button" class="btn" id="btn-load">Open…</button>
     <button type="button" class="btn" id="btn-format">Format spec</button>
@@ -229,13 +244,15 @@ dialog::backdrop { background: rgba(5, 6, 8, .7); }
     <p class="credit">SELARAS is developed by DIMIDIATUS: Dillon Hutama and Faiz Abdullah.</p>
   </aside>
   <section class="stage" aria-label="Scene and station table">
-    <div class="scene-bar"><div id="tools"></div><label class="view" for="view-select"><span class="k">View</span><select id="view-select"></select></label></div>
+    <div class="scene-bar"><div id="tools"></div></div>
     <div id="story-text" hidden></div>
+    <p id="story-note" class="story-note" hidden>View set the field, layers and selection.</p>
     <div class="scene-wrap" id="scene-wrap">
       <canvas id="gl"></canvas>
       <canvas id="ov" aria-label="3D scene of the seafloor, water column, currents, biology samples and stations. Drag to rotate, scroll to zoom, shift-drag to move, arrow keys also rotate. Every station is also listed in the table below."></canvas>
       <div id="tip" role="status"></div>
-      <div class="scene-hint">drag rotate · wheel zoom · shift-drag pan · 0 reset</div>
+      <div class="scene-hint" id="scene-hint">Drag to rotate, scroll to zoom<br>Shift-drag to pan, 0 to reset</div>
+      <p id="scene-empty" hidden>All layers hidden. Turn a slot on in the left panel.</p>
       <div id="nogl" hidden><p>This browser cannot draw the 3D scene because WebGL is switched off.<br>The station table and profile charts still work.</p></div>
     </div>
     <div id="legend" aria-label="Legend"></div>
@@ -244,10 +261,11 @@ dialog::backdrop { background: rgba(5, 6, 8, .7); }
   <aside class="detail" aria-label="Selected stations">
     <h2>Selection</h2>
     <div id="sel-head"></div>
-    <div id="linked"></div>
+    <p id="sel-note" role="status" hidden></p>
     <h2>Profiles</h2>
     <div id="charts"></div>
     <div class="readwrap" id="readout"></div>
+    <div id="linked"></div>
     <div id="bio"></div>
   </aside>
 </main>
@@ -1038,7 +1056,7 @@ function buildCurrents() {
   });
   if (R) R.setMesh('cur', {pos: P, col: C, idx: I});
 }
-function rebuildScene() { buildFloor(); buildColumns(); buildSurfaces(); buildCurrents(); requestDraw(); }
+function rebuildScene() { const empty = $('#scene-empty'); if (empty) empty.hidden = SLOTS.some(s => S.show[s.id]); buildFloor(); buildColumns(); buildSurfaces(); buildCurrents(); requestDraw(); }
 
 /* ---------- 2D overlay: frame, track, markers, labels ------------------------------ */
 const SHAPE = {ctd: 'circle', rov: 'diamond', dive: 'diamond', xbt: 'triangle', edna: 'star', water: 'square', net: 'tridown', camera: 'cross', model: 'dot'};
@@ -1055,7 +1073,12 @@ function marker(ctx, shape, x, y, r, fill, stroke, lw = 1.2) {
   if (shape === 'ring' || shape === 'cross') { ctx.strokeStyle = fill; ctx.lineWidth = 1.6; ctx.stroke(); return; }
   ctx.fillStyle = fill; ctx.fill(); if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
 }
-function label(ctx, text, x, y, color = INK, align = 'left') {
+/* Every overlay label registers its box; a station label that would overlap one already drawn
+   is nudged up or down. Drawing only: markers, picking and selection are unchanged. */
+function labelBox(ctx, text, x, y, align) { const w = ctx.measureText(text).width + 4, h = 13; return {x: align === 'right' ? x - w + 2 : align === 'center' ? x - w / 2 : x - 2, y: y - h / 2, w, h}; }
+const boxHit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+function label(ctx, text, x, y, color = INK, align = 'left', kind = 'axis') {
+  if (S.labelBoxes) { const b = labelBox(ctx, text, x, y, align); b.kind = kind; S.labelBoxes.push(b); }
   ctx.textAlign = align; ctx.lineWidth = 3.5; ctx.strokeStyle = alpha(BG, 0.9); ctx.lineJoin = 'round'; ctx.strokeText(text, x, y); ctx.fillStyle = color; ctx.fillText(text, x, y);
 }
 function niceStep(range, target) { const raw = range / target, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p; return (f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10) * p; }
@@ -1064,6 +1087,8 @@ function drawOverlay() {
   const ctx = ovCtx, ds = S.ds; if (!ctx || !ds || !R) return; const [W, Hh] = R.size;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, Hh); ctx.font = '10.5px "IBM Plex Mono", ui-monospace, monospace'; ctx.textBaseline = 'middle';
   const ax = ds.halfX * S.k, az = ds.halfY * S.k, P = (x, y, z) => R.project(x, y, z);
+  S.labelBoxes = []; const hint = $('#scene-hint');
+  if (hint && hint.offsetParent) { const a = hint.getBoundingClientRect(), o = $('#ov').getBoundingClientRect(); S.labelBoxes.push({x: a.left - o.left, y: a.top - o.top, w: a.width, h: a.height, kind: 'hint'}); }
   const line = (a, b, style, lw = 1, dash) => { if (!a[2] || !b[2]) return; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.strokeStyle = style; ctx.lineWidth = lw; ctx.setLineDash(dash || []); ctx.stroke(); ctx.setLineDash([]); };
   // frame: sea surface, window floor, verticals
   const cs = [[-ax, az], [ax, az], [ax, -az], [-ax, -az]];
@@ -1096,14 +1121,19 @@ function drawOverlay() {
       ctx.strokeStyle = foc ? INK : alpha(INK, 0.7); ctx.lineWidth = foc ? 2 : 1; ctx.stroke();
       picks.push({x: p[0], y: p[1], r, kind: 'bio', ref: b}); } }
   // stations
+  const stLabels = [];
   if (visibleSlot('stations')) for (const s of ds.stations) {
     const p = P(sx(s.x), 0, sz(s.y)); if (!p[2]) continue; const si = S.sel.indexOf(s.id), hov = S.hover && S.hover.kind === 'station' && S.hover.ref === s;
     if (si >= 0) { const fl = Number.isNaN(s.floor) ? S.win : Math.min(Math.max(s.floor, 0), S.win), q = P(sx(s.x), sy(fl), sz(s.y)); line(p, q, INK2, 1, [2, 3]); }
     marker(ctx, shapeOf(s.type), p[0], p[1], si >= 0 ? 5.2 : 4, si >= 0 ? INK : STN, alpha(BG, 0.95));
     if (si >= 0) { ctx.beginPath(); ctx.arc(p[0], p[1], 10, 0, 6.2832); ctx.strokeStyle = alpha(BG, 0.95); ctx.lineWidth = 4; ctx.stroke(); ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.stroke(); }   // selected: 2 px ink ring, 1 px dark keyline each side
-    if (si >= 0 || hov || S.labels) label(ctx, si >= 0 ? `${TAG[si]}  ${s.id}` : s.id, p[0] + (si >= 0 ? 14 : 10), p[1] - (si >= 0 ? 10 : 8), si >= 0 || hov ? INK : INK2);
+    if (si >= 0 || hov || S.labels) stLabels.push({text: si >= 0 ? `${TAG[si]}  ${s.id}` : s.id, x: p[0] + (si >= 0 ? 14 : 10), y: p[1] - (si >= 0 ? 10 : 8), color: si >= 0 || hov ? INK : INK2, rank: si >= 0 ? si : hov ? 3 : 4});
     picks.push({x: p[0], y: p[1], r: 8, kind: 'station', ref: s});
   }
+  // station labels last, selected first, each nudged vertically off any label already drawn
+  for (const L of stLabels.sort((a, b) => a.rank - b.rank)) { let y = L.y;
+    for (const dy of [0, -13, 13, -26, 26, -39, 39]) { const b = labelBox(ctx, L.text, L.x, L.y + dy, 'left'); if (!S.labelBoxes.some(o => boxHit(o, b))) { y = L.y + dy; break; } }
+    label(ctx, L.text, L.x, y, L.color, 'left', 'station'); }
   const north = P(0, 0, -az), c0 = P(0, 0, 0); if (north[2] && c0[2]) { const dx = north[0] - c0[0], dy = north[1] - c0[1], l = Math.hypot(dx, dy) || 1; label(ctx, 'N', north[0] + dx / l * 14, north[1] + dy / l * 14, INK2, 'center'); }
 }
 const clampZoom = z => Math.max(0.4, Math.min(12, z));
@@ -1136,8 +1166,10 @@ function showTip(h, mx, my) {
 }
 
 /* ---------- camera interaction ------------------------------------------------------ */
+const NARROW_TY = 0.75;
 function resetCamera(c) {
   const cam = R.cam, ds = S.ds; cam.az = ((c && c.az) ?? -28) * Math.PI / 180; cam.el = ((c && c.el) ?? 30) * Math.PI / 180; S.zoom = (c && c.zoom) || 1; cam.tx = 0; cam.tz = 0; cam.ty = -HWATER * 0.5;
+  if (!c && R.size[0] < 560) cam.ty = -HWATER * NARROW_TY;   // phones, default view only: frame the model vertically (guided views keep their camera)
   if (c && Array.isArray(c.focus)) { cam.tx = sx(ds.X(c.focus[0])); cam.tz = sz(ds.Y(c.focus[1])); }
 }
 function initScene() {
@@ -1184,7 +1216,7 @@ function onPick(h) {
    table, the per-station readout, profile charts, the loader and the format spec.
    Colour is reserved for the measured field; everything else is neutral.
    ===================================================================================== */
-const TAGS = {measured: 'MEAS', 'stand-in': 'STAND-IN', modelled: 'MODEL', synthetic: 'SYNTH', empty: '—', unlabelled: 'NO SRC'};
+const TAGS = {measured: 'measured', 'stand-in': 'stand-in', modelled: 'modelled', synthetic: 'synthetic', empty: '—', unlabelled: 'no source'};
 const tag = st => `<span class="tag t-${st}" title="${esc(STATUS[st].hint)}">${TAGS[st]}</span>`;
 const pill = tag;                                       // the format page uses the same tag
 const primary = () => { const id = S.selOrder[S.selOrder.length - 1]; return id ? S.ds.byId.get(id) : null; };
@@ -1194,11 +1226,12 @@ const num = (v, d, u) => (v === undefined || v === null || Number.isNaN(v)) ? '<
 function toggleSelect(id, keep) {
   const i = S.sel.indexOf(id);
   if (i >= 0) { if (keep) return; S.sel[i] = null; S.selOrder = S.selOrder.filter(x => x !== id); }
-  else { let slot = S.sel.indexOf(null); if (slot < 0) { const old = S.selOrder.shift(); slot = S.sel.indexOf(old); } S.sel[slot] = id; S.selOrder.push(id); }
+  S.selNote = '';
+  if (i < 0) { let slot = S.sel.indexOf(null); if (slot < 0) { const old = S.selOrder.shift(); slot = S.sel.indexOf(old); S.selNote = `${old} removed from ${TAG[slot]}; ${id} is now ${TAG[slot]}.`; } S.sel[slot] = id; S.selOrder.push(id); }
   const p = primary(); if (!p || !(S.bioFocus && p.nearBio && p.nearBio.o === S.bioFocus)) S.bioFocus = null;
   buildColumns(); requestDraw(); renderDetail(); markTable();
 }
-function clearSelection() { S.sel = [null, null, null]; S.selOrder = []; S.bioFocus = null; }
+function clearSelection() { S.sel = [null, null, null]; S.selOrder = []; S.bioFocus = null; S.selNote = ''; }
 
 /* ---------- keyboard focus across re-renders ----------------------------------------
    Several panels rebuild their HTML on every change. If the focused control is replaced,
@@ -1236,7 +1269,8 @@ function renderAll() { renderInfo(); renderSlots(); renderStories(); renderTools
 function refreshScene() { rebuildScene(); renderLegend(); renderDetail(); }
 
 function renderMenu() {
-  const grp = (label, list) => list.length ? `<optgroup label="${label}">${list.map(e => `<option value="${esc(e.key)}">${esc(e.ds.name)}</option>`).join('')}</optgroup>` : '';
+  const when = e => { const t = +String(e.key).split(':').pop(); if (!t) return ''; const d = new Date(t); return ` (loaded ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')})`; };
+  const grp = (label, list) => list.length ? `<optgroup label="${label}">${list.map(e => `<option value="${esc(e.key)}">${esc(e.ds.name)}${e.builtin ? '' : when(e)}</option>`).join('')}</optgroup>` : '';
   $('#ds-select').innerHTML = grp('Built in', S.entries.filter(e => e.builtin)) + grp('Loaded in this browser', S.entries.filter(e => !e.builtin));
   if (S.cur) $('#ds-select').value = S.cur.key;
 }
@@ -1254,7 +1288,7 @@ function renderSlots() {
   $('#slot-list').innerHTML = SLOTS.map(sl => {
     const st = ds.slots[sl.id], src = st.has ? st.source || 'No source in dataset.json' : st.note || `No ${sl.files[0]}`;
     let ctl = '';
-    if (st.has && sl.id === 'seafloor') ctl = `<div class="sub"><span class="k">Shade</span><div class="seg" role="group" aria-label="Seafloor shading">${[['depth', 'z'], ['slope', 'slope']].map(([k, l]) => `<button type="button" data-act="floor" data-v="${k}" aria-pressed="${S.floorColor === k}">${l}</button>`).join('')}</div></div>`;
+    if (st.has && sl.id === 'seafloor') ctl = `<div class="sub"><span class="k">Shade</span><div class="seg" role="group" aria-label="Seafloor shading">${[['depth', 'z'], ['slope', 'slope']].map(([k, l]) => `<button type="button" data-act="floor" data-v="${k}" aria-pressed="${S.floorColor === k}"${S.show.seafloor ? '' : ' disabled title="Seafloor is hidden"'}>${l}</button>`).join('')}</div></div>`;
     if (st.has && sl.id === 'stations') ctl = `<div class="sub"><label class="chk"><input type="checkbox" data-act="track" ${S.track ? 'checked' : ''} ${ds.track.length ? '' : 'disabled'}>track</label><label class="chk"><input type="checkbox" data-act="labels" ${S.labels ? 'checked' : ''}>all labels</label></div>`;
     return `<li class="slot${st.has ? '' : ' off'}" title="${esc(src + (st.has && st.note ? '\n' + st.note : ''))}">
       <label class="row"><input type="checkbox" data-act="show" data-slot="${sl.id}" ${S.show[sl.id] ? 'checked' : ''} ${st.has ? '' : 'disabled'} aria-label="Show ${sl.name}">
@@ -1266,7 +1300,7 @@ function renderSlots() {
 function onSlotInput(e) {
   const t = e.target.closest('[data-act]'); if (!t) return; const act = t.dataset.act;
   if (e.type === 'click' && t.tagName !== 'BUTTON') return; if (e.type === 'change' && t.tagName === 'BUTTON') return;
-  if (act === 'show') { S.show[t.dataset.slot] = t.checked; const f = availFields(); if (f.length && !f.includes(S.field)) { S.field = f[0]; S.iso.value = defaultIso(S.field); } renderTools(); refreshScene(); }
+  if (act === 'show') { S.show[t.dataset.slot] = t.checked; if (t.dataset.slot === 'seafloor') renderSlots(); const f = availFields(); if (f.length && !f.includes(S.field)) { S.field = f[0]; S.iso.value = defaultIso(S.field); } renderTools(); refreshScene(); }
   else if (act === 'floor') { S.floorColor = t.dataset.v; renderSlots(); buildFloor(); requestDraw(); renderLegend(); }
   else if (act === 'track') { S.track = t.checked; requestDraw(); }
   else if (act === 'labels') { S.labels = t.checked; requestDraw(); }
@@ -1278,7 +1312,7 @@ function renderTools() {
   const f = availFields(), V = VARS[S.field];
   $('#tools').innerHTML = (f.length ? `<span class="k">Field</span><div class="seg" role="group" aria-label="Field shown on the casts">${f.map(v => `<button type="button" data-field="${v}" aria-pressed="${S.field === v}" title="${VARS[v].label} (${VARS[v].unit})">${VARS[v].short}</button>`).join('')}</div>
     <label class="chk"><input type="checkbox" id="iso-on" ${S.iso.on ? 'checked' : ''}>iso</label><input type="number" class="num" id="iso-val" value="${S.iso.value}" step="${V.dec > 1 ? 0.1 : 1}" aria-label="Iso-surface value"><span class="u">${V.unit}</span>` : '<span class="k">No profile fields</span>')
-    + `<span class="sep"></span><span class="k">Z</span><div class="seg" role="group" aria-label="Depth axis">${[['sqrt', '√z', 'Square-root depth axis'], ['lin', 'lin', 'Linear depth axis']].map(([k, l, t]) => `<button type="button" data-vs="${k}" title="${t}" aria-pressed="${S.vscale === k}">${l}</button>`).join('')}</div>
+    + `<span class="sep"></span><span class="grp"><span class="k">Z</span><div class="seg" role="group" aria-label="Depth axis">${[['sqrt', '√z', 'Square-root depth axis'], ['lin', 'lin', 'Linear depth axis']].map(([k, l, t]) => `<button type="button" data-vs="${k}" title="${t}" aria-pressed="${S.vscale === k}">${l}</button>`).join('')}</div></span>
     <span class="k">0 – ${fmtInt(S.win)} m</span>${S.ds.casts.some(s => s.prof.flag.includes(1)) ? `<label class="chk" title="Rows flagged extended: padding added by software (e.g. sound-speed extension), not measured"><input type="checkbox" id="ext-on" ${S.showExt ? 'checked' : ''}>extended</label>` : ''}<button type="button" class="btn" id="btn-reset" title="Reset camera (0)">Reset</button>`;
 }
 function onTools(e) {
@@ -1298,9 +1332,10 @@ function renderStories() {
   $('#view-select').innerHTML = `<option value="-1">Free</option>` + st.map((s, i) => `<option value="${i}">${i + 1}. ${esc(s.title)}</option>`).join('');
   $('#view-select').value = String(S.story); $('#view-select').disabled = !st.length; $('#view-select').title = st.length ? '' : 'No stories in dataset.json';
   const box = $('#story-text'); if (S.story >= 0) { box.hidden = false; box.textContent = st[S.story].text || ''; } else box.hidden = true;
+  $('#story-note').hidden = S.story < 0;
 }
 function applyStory(i) {
-  S.story = i; const ds = S.ds; if (i < 0) { renderStories(); return; } const st = ds.stories[i];
+  S.story = i; S.selNote = ''; const ds = S.ds; if (i < 0) { renderStories(); return; } const st = ds.stories[i];
   if (Array.isArray(st.show)) for (const s of SLOTS) S.show[s.id] = st.show.includes(s.id) && ds.slots[s.id].has;
   const okVar = v => VARS[v] && ds.varsPresent.includes(v);
   S.iso.on = false;
@@ -1359,6 +1394,7 @@ function markTable() { for (const tr of document.querySelectorAll('#st-table tbo
 function renderDetail() {
   const ds = S.ds, p = primary(), ids = S.selOrder;
   $('#sel-head').innerHTML = ids.length ? ids.map(id => `<button type="button" class="chip" data-id="${esc(id)}" title="Remove ${esc(id)}"><b>${TAG[S.sel.indexOf(id)]}</b><span class="cid">${esc(id)}</span><span aria-hidden="true">×</span></button>`).join('') : '<span class="na">Select a station in the scene or table (max 3).</span>';
+  const note = $('#sel-note'); note.textContent = S.selNote || ''; note.hidden = !S.selNote;
   if (!p) { for (const k of ['#linked', '#charts', '#readout', '#bio']) $(k).innerHTML = ''; return; }
   const src = k => p[k] ? {m: p[k].o.metrics, from: p[k].o !== p ? `${esc(p[k].o.id)} @ ${fmt(p[k].km, 1)} km` : 'this station'} : {m: {}, from: '–'};
   const ph = src('nearPhys'), ch = src('nearChem'), cur = p.nearCur, bio = S.bioFocus ? {o: S.bioFocus, km: Math.hypot(S.bioFocus.x - p.x, S.bioFocus.y - p.y)} : p.nearBio;
@@ -1398,7 +1434,9 @@ function renderCharts() {
       return [me, ex]; };
     const ctx = ds.casts.filter(s => !S.sel.includes(s.id)).map(s => { const [me, ex] = paths(s); return `<path d="${me}${ex}" class="ctx"/>`; }).join('');
     const lines = sel.map(s => { const [me, ex] = paths(s), k = S.sel.indexOf(s.id); return `<path d="${ex}" class="ext"/><path d="${me}" class="ln"${DASH[k] ? ` stroke-dasharray="${DASH[k]}"` : ''}/>`; }).join('');
-    const xs = niceStep(hi - lo, 3); let xt = ''; for (let x = Math.ceil(lo / xs) * xs; x <= hi + 1e-9; x += xs) xt += `<line x1="${X(x)}" x2="${X(x)}" y1="${CH.t + ph}" y2="${CH.t + ph + 4}" class="axis"/><text x="${X(x)}" y="${CH.t + ph + 15}" text-anchor="middle">${+x.toFixed(4)}</text>`;
+    // x ticks: a label is skipped (its tick kept) when it would touch the previous one at 10 px mono (6.1 px a character)
+    const xs = niceStep(hi - lo, 3); let xt = '', lastR = -1e9; for (let x = Math.ceil(lo / xs) * xs; x <= hi + 1e-9; x += xs) { const t = String(+x.toFixed(4)), half = t.length * 3.05, show = X(x) - half > lastR + 8; if (show) lastR = X(x) + half;
+      xt += `<line x1="${X(x)}" x2="${X(x)}" y1="${CH.t + ph}" y2="${CH.t + ph + 4}" class="axis"/>${show ? `<text x="${X(x)}" y="${CH.t + ph + 15}" text-anchor="middle">${t}</text>` : ''}`; }
     return `<figure class="chart${v === S.field ? ' cur' : ''}"><figcaption>${V.short} <span class="u">${V.unit}</span></figcaption>
       <svg viewBox="0 0 ${CH.W} ${CH.H}" role="img" aria-label="${V.label} against depth in metres for the selected stations"><defs><clipPath id="cp-${v}"><rect x="${CH.l}" y="${CH.t}" width="${pw}" height="${ph}"/></clipPath></defs>
       ${yt}${xt}<line x1="${CH.l}" x2="${CH.l}" y1="${CH.t}" y2="${CH.t + ph}" class="axis"/><line x1="${CH.l}" x2="${CH.l + pw}" y1="${CH.t + ph}" y2="${CH.t + ph}" class="axis"/>
@@ -1440,7 +1478,7 @@ async function unzip(file) {
   for (let k = 0; k < n; k++) {
     if (dv.getUint32(p, true) !== 0x02014b50) throw new Error('damaged zip directory');
     const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
-    const name = dec.decode(buf.subarray(p + 46, p + 46 + nl)); p += 46 + nl + xl + cl;
+    const name = dec.decode(buf.subarray(p + 46, p + 46 + nl)).replace(/\\/g, '/'); p += 46 + nl + xl + cl;   // Windows Compress-Archive writes backslashes
     if (name.endsWith('/') || name.startsWith('__MACOSX/')) continue;
     const start = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true), raw = buf.subarray(start, start + csize);
     let data;
