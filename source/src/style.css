@@ -275,3 +275,37 @@ table.keys th { text-align: left; font-weight: 400; padding: 3px 14px 3px 0; whi
 table.keys td { color: var(--ink-2); padding: 3px 0; }
 kbd { font: 11px var(--font-mono); border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: 3px; padding: 0 4px; background: var(--well); color: var(--ink); }
 #btn-dive[aria-pressed=true] { border-color: var(--ink-2); }
+
+/* ---------- Dive HUD: dark backing on every panel keeps text >= 4.5:1 over any water colour ---------- */
+.hud { position: absolute; inset: 0; pointer-events: none; font-size: 12px; color: var(--ink); }
+.hud .hud-box, .hud .hud-keys, .hud .hud-touch, .hud-top canvas { pointer-events: auto; }
+.hud-box { position: absolute; background: var(--hud); border: 1px solid var(--hud-line); border-radius: var(--r); padding: 8px 10px; }
+.hud-box h3 { font-size: 12px; font-weight: 600; margin: 0 0 4px; }
+.hud .src { color: var(--ink-2); font-size: 11px; }
+.hud .nd { color: var(--ink-2); font-style: normal; }
+.hud-top { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); display: grid; justify-items: center; gap: 6px; }
+.hud-top canvas { background: var(--hud); border: 1px solid var(--hud-line); border-radius: var(--r); width: 440px; height: 34px; }
+.hud-note { margin: 0; background: var(--hud); border: 1px solid var(--boundary); border-radius: var(--r); padding: 5px 10px; opacity: 0; transition: opacity .25s; }
+.hud-note.on { opacity: 1; }
+.hud-col { position: absolute; top: 10px; display: flex; flex-direction: column; gap: 8px; max-height: calc(100% - 60px); }
+.hud-left { left: 10px; width: 320px; } .hud-right { right: 10px; width: 210px; align-items: flex-end; }
+.hud-col .hud-box { position: static; }
+.hud-nav { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, auto)); gap: 4px 16px; }
+.hud-nav div { display: grid; gap: 0; } .hud-nav .wide { grid-column: 1 / -1; }
+.hud-nav dt { color: var(--ink-2); font-size: 11px; } .hud-nav dd { margin: 0; font: 13px var(--font-mono); font-variant-numeric: tabular-nums; } .hud-nav dd.t { font: 12px var(--font-body); }
+.hud-water table { border-collapse: collapse; width: 100%; } .hud-water th { text-align: left; font-weight: 500; padding: 2px 8px 2px 0; width: 30px; }
+.hud-water td { padding: 2px 6px 2px 0; vertical-align: top; } .hud-water td.n { white-space: nowrap; font-size: 12px; }
+.hud-bound p { margin: 0 0 4px; } .hud-bound .v { font-family: var(--font-mono); }
+.hud .rel { display: inline-block; margin-top: 2px; font-weight: 600; }
+.rel.rel-above { color: var(--rel-above); } .rel.rel-inside { color: var(--rel-inside); } .rel.rel-below { color: var(--rel-below); }
+.hud-strip { padding: 4px; } .hud-strip canvas { display: block; width: 92px; height: 360px; }
+.hud-cur { width: 100%; box-sizing: border-box; display: grid; grid-template-columns: 44px 1fr; gap: 4px 8px; align-items: center; }
+.hud-cur p { margin: 0; } .hud-cur .btn { grid-column: 1 / -1; justify-self: start; }
+.hud-keys { position: absolute; left: 10px; bottom: 10px; display: flex; gap: 6px; }
+.hud .btn { background: var(--hud); border-color: var(--hud-line); }
+.hud .btn[aria-pressed=true] { border-color: var(--ink-2); }
+.hud-touch { position: absolute; bottom: 52px; left: 50%; transform: translateX(-50%); display: none; grid-template-columns: repeat(6, 48px); gap: 6px; }
+.hud-touch .btn { height: 48px; font-size: 14px; }
+@media (pointer: coarse) { .hud-touch { display: grid; } }
+@media (max-height: 700px) { .hud-strip canvas { height: 240px; } }
+@media (prefers-reduced-motion: reduce) { .hud-note { transition: none; } }

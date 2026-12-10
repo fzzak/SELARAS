@@ -205,7 +205,8 @@ DIVE.place = (t, dt) => {
   T.hemi.intensity = 1.6 * (1 - 0.85 * f) + 0.05; T.sunL.intensity = 1.2 * (1 - f);
   // marine snow around the camera, drifting down slowly; not under reduced motion
   T.snow.visible = !reduce && tier.v <= 25 && r.d > 2;
-  if (T.snow.visible) { const pos = T.snow.geometry.attributes.position, a = pos.array, c0 = T.cam.position; for (let i = 0; i < a.length; i += 3) { a[i + 1] -= dt * 0.15;
+  if (T.snow.visible) { const pos = T.snow.geometry.attributes.position, a = pos.array, c0 = T.cam.position; const cur = typeof HUD !== 'undefined' && HUD.cur, cu = cur ? cur.u * dt : 0, cv = cur ? cur.v * dt : 0;   // the snow moves with the measured current, in true metres
+    for (let i = 0; i < a.length; i += 3) { a[i] += cu; a[i + 2] -= cv; a[i + 1] -= dt * 0.15;
     for (let k = 0; k < 3; k++) { const rel = a[i + k] - (c0.getComponent(k) - T.snowBase.getComponent(k)); if (rel > 40) a[i + k] -= 80; else if (rel < -40) a[i + k] += 80; } }
     T.snowBase.set(0, 0, 0); pos.needsUpdate = true; }
 };
@@ -244,4 +245,4 @@ function initDive() {
 }
 const fmtSpeed = v => v >= 1000 ? fmt(v / 1000, 0) + ' km/s' : fmt(v, 0) + ' m/s';
 DIVE.toggleHelp = on => { DIVE.help = on === undefined ? !DIVE.help : on; $('#dive-help').hidden = !DIVE.help; if (DIVE.help) $('#dive-help-close').focus({preventScroll: true}); else $('#dive').focus({preventScroll: true}); };
-initDive();
+// initDive() runs at the end of the last Dive file (sites.js), once every part is declared

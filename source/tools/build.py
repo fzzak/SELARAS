@@ -67,7 +67,7 @@ def vendor_bundle():
 
 
 SRC = ['core.js', 'gl.js', 'readers/util.js', 'readers/tiff.js', 'readers/profiles.js', 'readers/shapes.js', 'readers/sealog.js',
-       'readers/index.js', 'analysis.js', 'scene.js', 'panels.js', 'dive.js']
+       'readers/index.js', 'analysis.js', 'scene.js', 'panels.js', 'dive.js', 'hud.js', 'sites.js']
 js = '\n'.join(rd('src/' + f) for f in SRC if os.path.exists(os.path.join(root, 'src', f)))
 vendor = vendor_bundle()
 for part in (js, vendor): assert '</script' not in part
