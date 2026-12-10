@@ -3,7 +3,7 @@ import fs from 'node:fs'; import path from 'node:path'; import vm from 'node:vm'
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const FIX = path.join(ROOT, 'tests', 'fixtures', 'fake_site');
 export function loadApp(files = ['core.js', 'readers/util.js', 'readers/tiff.js', 'readers/profiles.js', 'readers/shapes.js', 'readers/sealog.js', 'readers/index.js', 'analysis.js']) {
-  const ctx = vm.createContext({ console, TextDecoder, TextEncoder, DecompressionStream, Response, Blob, File, setTimeout, Date, Math, JSON, Intl, structuredClone });
+  const ctx = vm.createContext({ console, TextDecoder, TextEncoder, DecompressionStream, Response, Blob, File, setTimeout, structuredClone });   // the context's own Math, JSON, Date: outer-realm builtins go through slow interceptors
   for (const f of files) { const p = path.join(ROOT, 'src', f); if (fs.existsSync(p)) vm.runInContext(fs.readFileSync(p, 'utf8') + `\n;globalThis.__names = (globalThis.__names||[]);`, ctx, { filename: f }); }
   vm.runInContext('globalThis.RAW = typeof RAW !== "undefined" ? RAW : undefined; globalThis.buildDataset = buildDataset; globalThis.ANALYSIS = typeof ANALYSIS !== "undefined" ? ANALYSIS : undefined;', ctx);
   return ctx;

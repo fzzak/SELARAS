@@ -24,6 +24,7 @@
   <div class="top-actions">
     <label class="view" for="view-select"><span class="k">View</span><select id="view-select"></select></label>
     <label class="dsel" for="ds-select">Dataset <select id="ds-select"></select></label>
+    <button type="button" class="btn" id="btn-analysis">Analysis</button>
     <button type="button" class="btn" id="btn-load">Open…</button>
     <button type="button" class="btn" id="btn-format">Format spec</button>
   </div>
@@ -94,6 +95,20 @@
     <div id="load-report" aria-live="polite"></div>
     <div class="dlg-foot"><a href="#" id="link-format">Format spec</a><button type="button" class="btn go" id="btn-open" disabled>Open</button></div>
     <div id="saved"></div>
+  </div>
+</dialog>
+<dialog id="dlg-analysis" class="wide" aria-labelledby="da-t">
+  <div class="dlg-head"><h2 id="da-t">Analysis: where boundaries meet the seafloor</h2><button type="button" class="btn" data-close>Close</button></div>
+  <div class="dlg-body">
+    <form class="an-params" id="an-params" onsubmit="return false">
+      <label>Interpolation radius <input class="num" type="number" name="radiusKm" min="1" max="500" step="1"> km</label>
+      <label>Station radius <input class="num" type="number" name="stationKm" min="0.1" max="50" step="0.1"> km</label>
+      <label>Smoothing <input class="num" type="number" name="smoothM" min="1" max="50" step="1"> m</label>
+      <label>Band edge <input class="num" type="number" name="bandPct" min="5" max="90" step="5"> % of peak</label>
+      <label>Search to <input class="num" type="number" name="limitM" min="50" max="3000" step="50"> m</label>
+      <button type="button" class="btn sm" id="an-reset">Defaults</button>
+    </form>
+    <div id="an-body" aria-live="polite"></div>
   </div>
 </dialog>
 <dialog id="dlg-format" aria-labelledby="df-t">

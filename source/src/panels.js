@@ -448,6 +448,7 @@ async function init() {
   const dl = $('#dlg-load'), df = $('#dlg-format');
   $('#btn-load').addEventListener('click', () => { renderSaved(); dl.showModal(); });
   $('#btn-format').addEventListener('click', () => df.showModal());
+  initAnalysis();
   $('#link-format').addEventListener('click', e => { e.preventDefault(); dl.close(); df.showModal(); });
   for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', () => b.closest('dialog').close());
   for (const d of [dl, df]) d.addEventListener('click', e => { if (e.target === d) d.close(); });
@@ -476,6 +477,31 @@ async function init() {
   const saved = await idbAll();
   for (const rec of saved.sort((a, b) => a.savedAt - b.savedAt)) { try { const {ds, report} = buildDataset(new Map(Object.entries(rec.files)), rec.name); if (ds && rec.ext && typeof RAW !== 'undefined') RAW.attach(ds, rec.ext); if (ds) S.entries.push({key: rec.key, builtin: false, ds, report, saved: true}); } catch (e) { /* skip a record that no longer parses */ } }
   if (saved.length) { renderMenu(); renderStartSaved(); }
+}
+/* ---------- analysis panel ------------------------------------------------------------ */
+S.anParams = {...ANALYSIS.DEFAULTS};
+function analysisFor(ds) { if (!ds) return null; const key = JSON.stringify(S.anParams); if (!ds._an || ds._anKey !== key) { ds._an = ANALYSIS.run(ds, S.anParams); ds._anKey = key; } return ds._an; }
+function renderAnalysis() {
+  const f = $('#an-params'); for (const [k, v] of Object.entries({radiusKm: S.anParams.radiusKm, stationKm: S.anParams.stationKm, smoothM: S.anParams.smoothM, bandPct: Math.round(S.anParams.bandFrac * 100), limitM: S.anParams.limitM})) if (document.activeElement !== f.elements[k]) f.elements[k].value = v;
+  if (!S.ds) { $('#an-body').innerHTML = '<p class="empty">Open a location first.</p>'; return; }
+  if (!S.ds.casts.length) { $('#an-body').innerHTML = '<p class="empty">This location has no casts, so there is no boundary to find.</p>'; return; }
+  const t0 = performance.now(), res = analysisFor(S.ds), ms = performance.now() - t0;
+  const fmtCell = (v, d) => v === null || v === undefined || (typeof v === 'number' && !Number.isFinite(v)) ? '<span class="t-dim">–</span>' : typeof v === 'number' ? fmt(v, d ?? 0) : esc(v);
+  const posTag = p => ({above: '<span class="rel rel-above">▲ above</span>', inside: '<span class="rel rel-inside">◆ inside</span>', below: '<span class="rel rel-below">▼ below</span>'}[p] || esc(p));
+  $('#an-body').innerHTML = ANALYSIS.tables(res).map(t => `<section class="an-t"><div class="an-h"><h3>${esc(t.title)}</h3><button type="button" class="btn sm" data-csv="${t.id}">Copy as CSV</button></div>${t.note ? `<p class="t-dim">${esc(t.note)}</p>` : ''}
+    ${t.rows.length ? `<div class="scroll"><table class="ro an"><thead><tr>${t.cols.map(c => `<th${c[2] !== undefined ? ' class="n"' : ''}>${esc(c[1])}</th>`).join('')}</tr></thead><tbody>${t.rows.map(r => `<tr>${t.cols.map(([k, , d]) => `<td${d !== undefined ? ' class="n"' : ''}>${k === 'pos' || k === 'floorVsBand' ? posTag(r[k]) : k === 'taxon' ? `<em>${esc(r[k])}</em>` : fmtCell(r[k], d)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<p class="empty">Nothing to show.</p>'}</section>`).join('')
+    + `<p class="t-dim">Computed in this browser in ${fmt(ms / 1000, 1)} s on a ${res.W} × ${res.H} grid (every ${plural(res.stride, 'seafloor cell')}).</p>`;
+}
+function initAnalysis() {
+  const d = $('#dlg-analysis'), f = $('#an-params');
+  $('#btn-analysis').addEventListener('click', () => { d.showModal(); renderAnalysis(); });
+  d.addEventListener('click', e => { if (e.target === d) d.close(); });
+  f.addEventListener('change', e => { const el = e.target, v = +el.value; if (!el.name || !Number.isFinite(v) || !el.checkValidity()) { el.reportValidity && el.reportValidity(); return; }
+    if (el.name === 'bandPct') S.anParams.bandFrac = v / 100; else S.anParams[el.name] = v; renderAnalysis(); });
+  $('#an-reset').addEventListener('click', () => { S.anParams = {...ANALYSIS.DEFAULTS}; renderAnalysis(); });
+  $('#an-body').addEventListener('click', async e => { const b = e.target.closest('[data-csv]'); if (!b) return; const t = ANALYSIS.tables(analysisFor(S.ds)).find(x => x.id === b.dataset.csv), csv = ANALYSIS.csv(t);
+    try { await navigator.clipboard.writeText(csv); b.textContent = 'Copied'; } catch (err) { const ta = document.createElement('textarea'); ta.value = csv; ta.className = 'an-copy'; b.after(ta); ta.select(); b.textContent = 'Selected: press Ctrl+C'; }
+    setTimeout(() => { b.textContent = 'Copy as CSV'; }, 2200); });
 }
 /* ---------- empty start ---------------------------------------------------------------- */
 function showStart(on) { $('#start').hidden = !on; $('.app').hidden = on; document.body.classList.toggle('is-start', on); if (on) renderStartSaved(); }

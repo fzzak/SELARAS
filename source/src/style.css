@@ -9,6 +9,10 @@
   --ink: #e4e7ea; --ink-2: #a4abb3; --ink-3: #858d96;
   --acc: #5cc8f0; --warn: #d9a62b; --crit: #d9534f; --err-text: #e48784;
   --ext: #545a61;                                   /* extended (not measured) sections, grey legend swatch */
+  /* v2: one reserved boundary colour, and above / inside / below the band (Okabe-Ito, colour-blind checked; always with a shape) */
+  --boundary: #e07fb5; --rel-above: #56b4e9; --rel-inside: #e07fb5; --rel-below: #f0e442;
+  /* v2: slot identity colours */
+  --slot-seafloor: #a39a8c; --slot-physics: #e8c547; --slot-chemistry: #45b5a6; --slot-currents: #8fa3bf; --slot-biology: #8fd16a; --slot-stations: #c9ced3;
   --brand: #c4501a; --on-brand: #fff; --plate: #fff;
   --font-display: 'Montserrat', 'Helvetica Neue', system-ui, sans-serif;
   --font-body: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -237,3 +241,17 @@ table.reads td { padding: 5px 8px 5px 0; border-bottom: 1px solid var(--line); c
 .rename input, .rr-pos input { padding: 3px 8px; border: 1px solid var(--line-2); border-radius: var(--r); background: var(--well); color: var(--ink); font: inherit; font-size: 12px; }
 .rename input:focus-visible, .rr-pos input:focus-visible, .rr-files input:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 .rr-files input[type=checkbox] { accent-color: var(--ink); width: 15px; height: 15px; margin: 2px 0 0; }
+
+/* analysis panel */
+dialog.wide { width: min(1180px, calc(100vw - 32px)); }
+.an-params { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; color: var(--ink-2); }
+.an-params input.num { width: 72px; }
+.an-t { display: grid; gap: 4px; }
+.an-h { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+table.an { width: auto; } table.an td.n, table.an th.n { text-align: right; }
+.rel { white-space: nowrap; }
+.rel-above { color: var(--rel-above); } .rel-inside { color: var(--rel-inside); } .rel-below { color: var(--rel-below); }
+.an-copy { width: 100%; height: 80px; font: 11px var(--font-mono); }
+table.an th, table.an td { padding: 3px 10px 3px 0; border-bottom: 1px solid var(--line); white-space: nowrap; text-align: left; }
+table.an th { color: var(--ink-3); font-weight: 500; border-bottom-color: var(--line-2); }
+table.an td { color: var(--ink-2); } table.an td.n { font-family: var(--font-mono); color: var(--ink); }
