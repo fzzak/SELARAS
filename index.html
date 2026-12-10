@@ -277,7 +277,12 @@ body.is-dive .top-actions .view { display: none; }
 .dive:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 .dive-msg { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); background: var(--hud); color: var(--ink); padding: 10px 14px; border-radius: var(--r); border: 1px solid var(--hud-line); max-width: 46ch; }
 .dive-debug { position: absolute; left: 12px; bottom: 12px; background: var(--hud); color: var(--ink); font: 11px var(--font-mono); padding: 4px 8px; border-radius: var(--r); }
-.minimap { position: absolute; right: 230px; bottom: 10px; width: 220px; height: 220px; background: var(--hud); border: 1px solid var(--hud-line); border-radius: var(--r); }
+.hud-map { display: grid; gap: 6px; padding: 6px; } .hud-map[hidden] { display: none; }
+.hud-map canvas { display: block; width: 100%; height: 180px; border-radius: var(--r); cursor: crosshair; touch-action: none; }
+.map-bar { display: flex; align-items: center; gap: 6px; } .map-bar .btn { min-width: 28px; justify-content: center; } .map-bar .src { margin-left: 4px; }
+.hud-navbox { display: grid; gap: 8px; }
+.hud-speed { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 2px 10px; color: var(--ink-2); font-size: 11px; }
+.hud-speed input { width: 100%; accent-color: var(--ink); } .hud-speed output { grid-column: 1 / -1; color: var(--ink); font-size: 12px; }
 .dive-help { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(4, 6, 8, .55); }
 .dive-help[hidden] { display: none; }
 .dh-in { background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--r); padding: 16px 18px; display: grid; gap: 10px; max-width: 560px; }
@@ -299,7 +304,7 @@ kbd { font: 11px var(--font-mono); border: 1px solid var(--line-2); border-botto
 .hud-note { margin: 0; background: var(--hud); border: 1px solid var(--boundary); border-radius: var(--r); padding: 5px 10px; opacity: 0; transition: opacity .25s; }
 .hud-note.on { opacity: 1; }
 .hud-col { position: absolute; top: 10px; display: flex; flex-direction: column; gap: 8px; max-height: calc(100% - 60px); }
-.hud-left { left: 10px; width: 320px; } .hud-right { right: 10px; width: 210px; align-items: flex-end; }
+.hud-left { left: 10px; width: 320px; overflow-y: auto; } .hud-right { right: 10px; width: 210px; align-items: flex-end; }
 .hud-col .hud-box { position: static; }
 .hud-nav { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, auto)); gap: 4px 16px; }
 .hud-nav div { display: grid; gap: 0; } .hud-nav .wide { grid-column: 1 / -1; }
@@ -331,7 +336,7 @@ kbd { font: 11px var(--font-mono); border: 1px solid var(--line-2); border-botto
 .dive-card[hidden] { display: none; } .dive-card p { margin: 0; }
 table.card-t { border-collapse: collapse; } table.card-t th, table.card-t td { padding: 2px 12px 2px 0; text-align: left; font-weight: 400; vertical-align: top; }
 table.card-t th { color: var(--ink-2); } table.card-t td.n { font-family: var(--font-mono); text-align: right; }
-.minimap[hidden] { display: none; }
+
 .dh-steps { margin: 0; padding-left: 20px; display: grid; gap: 6px; color: var(--ink); max-width: 62ch; }
 table.keys caption { text-align: left; color: var(--ink-2); padding-bottom: 4px; }
 .dh-in { max-height: calc(100% - 32px); overflow: auto; }
@@ -341,16 +346,18 @@ table.keys caption { text-align: left; color: var(--ink-2); padding-bottom: 4px;
 @media (max-width: 760px) {
   body.is-dive { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
   body.is-dive .dive { flex: 1 1 auto; min-height: 240px; }
-  .hud-top, .hud-strip, .hud-cur, .minimap { display: none !important; }
-  .hud-left { left: 8px; right: 8px; top: 8px; width: auto; max-height: 34%; overflow: auto; gap: 6px; }
+  .hud-top, .hud-strip, .hud-cur { display: none !important; }
+  .hud-map canvas { height: 120px; }
+  .hud-left { left: 8px; right: 8px; top: 8px; width: auto; max-height: 44%; overflow: auto; gap: 6px; }
   .hud-nav { grid-template-columns: repeat(3, minmax(0, 1fr)); } .hud-nav .wide { display: none; }
   .hud-right { top: auto; bottom: 116px; right: 8px; left: 8px; width: auto; align-items: stretch; }
   .hud-sites #site-cur .src { display: none; }
-  .dive-card { left: 8px; right: 8px; top: calc(34% + 24px); bottom: auto; transform: none; width: auto; min-width: 0; z-index: 1; }
+  .dive-card { left: 8px; right: 8px; top: calc(44% + 16px); bottom: auto; transform: none; width: auto; min-width: 0; z-index: 1; }
   .hud-keys { left: 8px; right: 8px; bottom: 8px; flex-wrap: wrap; }
   .hud-touch { bottom: 56px; grid-template-columns: repeat(6, minmax(40px, 48px)); }
   .hud-rov { left: 8px; right: 8px; width: auto; bottom: 46px; z-index: 2; }
 }
+@media (max-height: 820px) and (min-width: 761px) { .hud-map canvas { height: 140px; } .hud-nav { gap: 2px 16px; } }
 
 </style>
 </head>
@@ -427,7 +434,6 @@ table.keys caption { text-align: left; color: var(--ink-2); padding-bottom: 4px;
   <canvas id="dive-gl"></canvas>
   <p id="dive-msg" class="dive-msg" hidden></p>
   <div id="hud" class="hud"></div>
-  <canvas id="minimap" class="minimap" width="220" height="220" hidden aria-label="Mini-map: seafloor from above, the ROV and dive sites"></canvas>
   <p id="dive-debug" class="dive-debug" hidden></p>
   <div id="dive-help" class="dive-help" hidden role="dialog" aria-labelledby="dh-t">
     <div class="dh-in">
@@ -442,11 +448,12 @@ table.keys caption { text-align: left; color: var(--ink-2); padding-bottom: 4px;
         <tr><th scope="row"><kbd>←</kbd> <kbd>A</kbd> / <kbd>→</kbd> <kbd>D</kbd></th><td>Turn left / right</td></tr>
         <tr><th scope="row"><kbd>Q</kbd> <kbd>PgUp</kbd> / <kbd>E</kbd> <kbd>PgDn</kbd></th><td>Up / down</td></tr>
         <tr><th scope="row"><kbd>Shift</kbd>, <kbd>Space</kbd></th><td>Boost, stop</td></tr>
-        <tr><th scope="row">Scroll</th><td>Speed: precise about 1 m/s, survey about 25 m/s, transit about 1 km/s</td></tr>
+        <tr><th scope="row">Scroll, <kbd>[</kbd> <kbd>]</kbd></th><td>Max speed, 0.2 m/s to 2 km/s; or drag the Max speed slider</td></tr>
+        <tr><th scope="row">Map click</th><td>Move the ROV to that point at the same depth (scroll on the map to zoom)</td></tr>
         <tr><th scope="row"><kbd>Tab</kbd> / <kbd>Shift</kbd> <kbd>Tab</kbd></th><td>Next / previous site</td></tr>
         <tr><th scope="row"><kbd>G</kbd>, <kbd>F</kbd></th><td>Autopilot to the site, follow the dive track</td></tr>
         <tr><th scope="row"><kbd>Enter</kbd></th><td>Open the site within 300 m</td></tr>
-        <tr><th scope="row"><kbd>L</kbd>, <kbd>M</kbd>, <kbd>H</kbd></th><td>Lights, mini-map, this panel</td></tr>
+        <tr><th scope="row"><kbd>L</kbd>, <kbd>M</kbd>, <kbd>H</kbd></th><td>Lights, map, this panel</td></tr>
         <tr><th scope="row"><kbd>O</kbd>, <kbd>Esc</kbd></th><td>Overview (Esc closes a card or the autopilot first)</td></tr>
         <tr><th scope="row">Drag</th><td>Look around (double-click to reset)</td></tr>
       </tbody></table>
@@ -8896,7 +8903,7 @@ init();
    ===================================================================================== */
 const DIVE = {
   on: false, ready: false, ds: null, three: null, raf: 0, last: 0, keys: new Set(), help: false, map: false, debug: false, lights: true, drift: false,
-  tier: 0, TIERS: [{v: 1, label: 'precise', chase: 9}, {v: 25, label: 'survey', chase: 70}, {v: 1000, label: 'transit', chase: 1600}],
+  tier: 0, vset: 1, map: true, TIERS: [{v: 1, label: 'precise', chase: 9}, {v: 25, label: 'survey', chase: 70}, {v: 1000, label: 'transit', chase: 1600}],
   rov: {e: 0, n: 0, d: 0, hdg: 0, ve: 0, vn: 0, vd: 0, spd: 0}, yawRate: 0, look: {yaw: 0, pitch: 0.4}, ft: [], reduce: false, auto: null,
 };
 DIVE.reduceMQ = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
@@ -9042,7 +9049,7 @@ DIVE.startPoint = () => { const ok = (e, n) => { const f = DIVE.floorAt(e, n); r
   const b = DIVE.bounds(DIVE.ds), step = Math.max(10, (b.e1 - b.e0) / 400);
   for (let rad = step; rad < (b.e1 - b.e0); rad += step) for (let k = 0; k < 64; k++) { const a = k / 64 * Math.PI * 2, e = Math.sin(a) * rad, n = Math.cos(a) * rad; if (e > b.e0 && e < b.e1 && n > b.n0 && n < b.n1 && ok(e, n)) return {e, n}; }
   return {e: 0, n: 0}; };
-DIVE.resetRov = ds => { const r = DIVE.rov, p0 = DIVE.startPoint(); Object.assign(r, {e: p0.e, n: p0.n, d: 0, hdg: 0, ve: 0, vn: 0, vd: 0, spd: 0}); DIVE.yawRate = 0; DIVE.look = {yaw: 0, pitch: 0.4}; DIVE.tier = 0; DIVE.auto = null; };
+DIVE.resetRov = ds => { const r = DIVE.rov, p0 = DIVE.startPoint(); Object.assign(r, {e: p0.e, n: p0.n, d: 0, hdg: 0, ve: 0, vn: 0, vd: 0, spd: 0}); DIVE.yawRate = 0; DIVE.look = {yaw: 0, pitch: 0.4}; DIVE.tier = 0; DIVE.vset = 1; DIVE.auto = null; };
 async function setView(v) {
   if (v === 'dive' && !S.ds) return;
   if (v === S.view) return;
@@ -9074,7 +9081,9 @@ DIVE.input = () => { const k = DIVE.keys, has = (...a) => a.some(x => k.has(x));
   return {fwd: (has('ArrowUp', 'w') ? 1 : 0) - (has('ArrowDown', 's') ? 1 : 0), yaw: (has('ArrowRight', 'd') ? 1 : 0) - (has('ArrowLeft', 'a') ? 1 : 0),
     vert: (has('e', 'PageDown') ? 1 : 0) - (has('q', 'PageUp') ? 1 : 0), boost: k.has('Shift'), stop: k.has(' ')}; };
 DIVE.step = dt => {
-  const r = DIVE.rov, ds = DIVE.ds, tier = DIVE.TIERS[DIVE.tier], vmax = tier.v * 1;
+  // the pilot's max speed sets the view tier (chase distance, fog); the autopilot picks its own tier
+  if (!DIVE.auto) DIVE.tier = DIVE.tierOf(DIVE.vset);
+  const r = DIVE.rov, ds = DIVE.ds, tier = DIVE.TIERS[DIVE.tier], vmax = DIVE.auto ? tier.v : DIVE.vset;
   let inp = DIVE.input();
   if (DIVE.auto && typeof DIVE.autoInput === 'function') { const a = DIVE.autoInput(dt); if (a) inp = a; else DIVE.auto = null; }
   const boost = inp.boost ? 2.5 : 1, tau = inp.stop ? 0.25 : 1.5, k = 1 - Math.exp(-dt / tau);
@@ -9148,7 +9157,7 @@ function initDive() {
     if (DIVE.MOVE.has(k)) { e.preventDefault(); if (k !== 'Shift' && DIVE.auto && !e.repeat && typeof DIVE.cancelAuto === 'function') DIVE.cancelAuto('keys'); DIVE.keys.add(k); return; }
     if (k === 'Tab' && typeof DIVE.cycleSite === 'function') { e.preventDefault(); DIVE.cycleSite(e.shiftKey ? -1 : 1); return; }
     const act = {o: () => setView('overview'), Escape: () => (typeof DIVE.escape === 'function' && DIVE.escape()) || setView('overview'), h: () => DIVE.toggleHelp(), l: () => { DIVE.lights = !DIVE.lights; DIVE.note && DIVE.note(DIVE.lights ? 'Lights on' : 'Lights off'); },
-      m: () => { DIVE.map = !DIVE.map; $('#minimap').hidden = !DIVE.map; }, '`': () => { DIVE.debug = !DIVE.debug; $('#dive-debug').hidden = !DIVE.debug; },
+      m: () => { DIVE.map = !DIVE.map; $('#hud-map').hidden = !DIVE.map; }, '[': () => DIVE.setSpeed(DIVE.vset / 1.5, true), ']': () => DIVE.setSpeed(DIVE.vset * 1.5, true), '`': () => { DIVE.debug = !DIVE.debug; $('#dive-debug').hidden = !DIVE.debug; },
       g: () => DIVE.autopilot && DIVE.autopilot(), f: () => DIVE.follow && DIVE.follow(), Enter: () => DIVE.openNearest && DIVE.openNearest()}[k];
     if (act) { e.preventDefault(); act(); }
   });
@@ -9159,12 +9168,21 @@ function initDive() {
   cv.addEventListener('pointermove', e => { if (!drag) return; DIVE.look.yaw = drag.yaw - (e.clientX - drag.x) * 0.006; DIVE.look.pitch = Math.max(-0.5, Math.min(1.35, drag.pitch + (e.clientY - drag.y) * 0.005)); });
   const up = () => { drag = null; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   cv.addEventListener('dblclick', () => { DIVE.look = {yaw: 0, pitch: 0.4}; });
-  el.addEventListener('wheel', e => { if (!DIVE.on) return; e.preventDefault(); const n = Math.max(0, Math.min(DIVE.TIERS.length - 1, DIVE.tier + (e.deltaY < 0 ? 1 : -1))); if (n !== DIVE.tier) { DIVE.tier = n; DIVE.note && DIVE.note(`Speed: ${DIVE.TIERS[n].label}, about ${fmtSpeed(DIVE.TIERS[n].v)}`); } }, {passive: false});
+  el.addEventListener('wheel', e => { if (!DIVE.on) return; e.preventDefault(); DIVE.setSpeed(DIVE.vset * (e.deltaY < 0 ? 1.5 : 1 / 1.5), true); }, {passive: false});
   new ResizeObserver(() => DIVE.resize()).observe($('#dive-gl'));
   document.addEventListener('visibilitychange', () => { if (document.hidden) DIVE.stop(); else if (DIVE.on) DIVE.start(); });
   $('#dive-help-close').addEventListener('click', () => DIVE.toggleHelp(false));
   if (typeof initDiveHud === 'function') initDiveHud();
 }
+/* max speed: 0.2 m/s to 2 km/s, set by the slider under Speed, the scroll wheel or [ and ] */
+DIVE.VMIN = 0.2; DIVE.VMAX = 2000;
+DIVE.tierOf = v => v <= 5 ? 0 : v <= 200 ? 1 : 2;
+DIVE.setSpeed = (v, say) => {
+  v = Math.max(DIVE.VMIN, Math.min(DIVE.VMAX, v)); const p = Math.pow(10, Math.floor(Math.log10(v)) - 1); v = Math.round(v / p) * p;
+  DIVE.vset = v; if (!DIVE.auto) DIVE.tier = DIVE.tierOf(v); if (typeof HUD !== 'undefined' && HUD.syncSpeed) HUD.syncSpeed(true);
+  if (say && DIVE.note) DIVE.note(`Max speed ${fmtV(v)}`);
+};
+const fmtV = v => v >= 1000 ? fmt(v / 1000, 1) + ' km/s' : v >= 10 ? fmt(v, 0) + ' m/s' : fmt(v, 1) + ' m/s';
 const fmtSpeed = v => v >= 1000 ? fmt(v / 1000, 0) + ' km/s' : fmt(v, 0) + ' m/s';
 DIVE.toggleHelp = on => { DIVE.help = on === undefined ? !DIVE.help : on; $('#dive-help').hidden = !DIVE.help; if (DIVE.help) $('#dive-help-close').focus({preventScroll: true}); else $('#dive').focus({preventScroll: true}); };
 // initDive() runs at the end of the last Dive file (sites.js), once every part is declared
@@ -9210,7 +9228,7 @@ DIVE.currentAt = (e, n, d, ds = DIVE.ds) => { if (!ds.currents.length) return nu
 function initDiveHud() {
   $('#hud').innerHTML = `
     <div class="hud-top"><canvas id="hud-tape" width="440" height="34" aria-hidden="true"></canvas><p class="hud-note" id="hud-note" role="status" aria-live="polite"></p></div>
-    <div class="hud-col hud-left"><dl class="hud-box hud-nav" id="hud-nav"></dl>
+    <div class="hud-col hud-left"><section class="hud-box hud-map" id="hud-map" aria-label="Map"><canvas id="minimap" role="img" aria-label="Map of the site from above: the ROV, dive tracks and sites. Click or tap a point to move the ROV there at the same depth."></canvas><div class="map-bar"><button type="button" class="btn sm" id="map-out" aria-label="Zoom the map out">−</button><button type="button" class="btn sm" id="map-in" aria-label="Zoom the map in">+</button><span id="map-hint" class="src">Click the map to move the ROV there</span></div></section><div class="hud-box hud-navbox"><dl class="hud-nav" id="hud-nav"></dl><label class="hud-speed"><span>Max speed</span><input type="range" id="hud-speed" min="0" max="1000" step="1" aria-describedby="hud-speed-v"><output id="hud-speed-v"></output></label></div>
     <section class="hud-box hud-water" aria-label="Water at the ROV"><h3>Water at the ROV</h3><table><tbody id="hud-water"></tbody></table></section>
     <section class="hud-box hud-bound" aria-label="Boundary here"><div id="hud-bound"></div></section></div>
     <div class="hud-col hud-right"><div class="hud-box hud-strip"><canvas id="hud-strip" width="92" height="360" aria-label="Depth strip: the band, the seafloor and the ROV on the same depth axis as Overview"></canvas></div>
@@ -9218,6 +9236,13 @@ function initDiveHud() {
     <div class="hud-keys"><button type="button" class="btn sm" id="hud-lights" aria-pressed="true">Lights</button><button type="button" class="btn sm" id="hud-help">Keys (H)</button><button type="button" class="btn sm" id="hud-over">Overview (O)</button><button type="button" class="btn sm" id="hud-rov">ROV model…</button><input type="file" id="hud-rov-file" accept=".glb,model/gltf-binary" hidden></div>
     <div class="hud-box hud-rov" id="hud-rov-panel" hidden role="group" aria-labelledby="hud-rov-t"><h3 id="hud-rov-t">ROV model</h3><p id="hud-rov-now"></p><p class="src">A .glb you choose is read on this computer and kept in this browser only. It is never uploaded and is not part of this page.</p><div class="site-btns"><button type="button" class="btn sm" id="hud-rov-pick">Choose a .glb…</button><button type="button" class="btn sm" id="hud-rov-flip">Turn the model around</button><button type="button" class="btn sm" id="hud-rov-reset">Use the drawn ROV</button><button type="button" class="btn sm" id="hud-rov-close">Close</button></div></div>
     <div class="hud-touch" id="hud-touch" aria-label="Touch controls">${[['ArrowUp', '▲', 'Forward'], ['ArrowLeft', '◀', 'Turn left'], ['ArrowRight', '▶', 'Turn right'], ['ArrowDown', '▼', 'Back'], ['q', 'Up', 'Ascend'], ['e', 'Down', 'Descend']].map(([k, t, l]) => `<button type="button" class="btn" data-key="${k}" aria-label="${l}">${t}</button>`).join('')}</div>`;
+  // max speed slider: log scale, 0.2 m/s to 2 km/s
+  const sl = $('#hud-speed'), L0 = Math.log10(DIVE.VMIN), L1 = Math.log10(DIVE.VMAX);
+  HUD.syncSpeed = force => { if (force || document.activeElement !== sl) sl.value = Math.round((Math.log10(DIVE.vset) - L0) / (L1 - L0) * 1000);
+    const t = DIVE.auto ? `autopilot, ${DIVE.TIERS[DIVE.tier].label}` : DIVE.TIERS[DIVE.tierOf(DIVE.vset)].label; $('#hud-speed-v').textContent = `${fmtV(DIVE.vset)}, ${t}`; sl.setAttribute('aria-valuetext', fmtV(DIVE.vset)); };
+  sl.addEventListener('input', () => DIVE.setSpeed(Math.pow(10, L0 + sl.value / 1000 * (L1 - L0))));
+  sl.addEventListener('change', () => $('#dive').focus({preventScroll: true}));
+  initMap();
   $('#hud-drift').addEventListener('click', () => { DIVE.drift = !DIVE.drift; $('#hud-drift').setAttribute('aria-pressed', DIVE.drift); $('#hud-drift').textContent = 'Drift: ' + (DIVE.drift ? 'on' : 'off'); });
   $('#hud-lights').addEventListener('click', () => { DIVE.lights = !DIVE.lights; });
   $('#hud-help').addEventListener('click', () => DIVE.toggleHelp());
@@ -9251,11 +9276,10 @@ DIVE.hudUpdate = dt => {
   HUD.drawTape(r.hdg);
   if (HUD.noteUntil && now > HUD.noteUntil) { $('#hud-note').classList.remove('on'); HUD.noteUntil = 0; }
   if (now - HUD.t < 120) return; HUD.t = now;
-  const p = DIVE.ll(r.e, r.n), alt = Number.isFinite(r.floor) ? r.floor - r.d : NaN, tier = DIVE.TIERS[DIVE.tier];
+  const p = DIVE.ll(r.e, r.n), alt = Number.isFinite(r.floor) ? r.floor - r.d : NaN; HUD.syncSpeed();
   $('#hud-nav').innerHTML = `<div><dt>Depth</dt><dd>${fmt(r.d, 1)} m</dd></div><div><dt>Altitude</dt><dd>${Number.isFinite(alt) ? fmt(alt, 1) + ' m' : '–'}</dd></div>
     <div><dt>Speed</dt><dd>${r.spd >= 100 ? fmt(r.spd / 1000, 2) + ' km/s' : fmt(r.spd, 1) + ' m/s'}</dd></div><div><dt>Heading</dt><dd>${String(Math.round(r.hdg) % 360).padStart(3, '0')}°</dd></div>
     <div class="wide"><dt>Position</dt><dd>${fmtLat(p.lat)} ${fmtLon(p.lon)}</dd></div>
-    <div class="wide"><dt>Speed tier</dt><dd class="t">${tier.label}, about ${fmtSpeed(tier.v)} (scroll)</dd></div>
     <div class="wide"><dt>Vertical exaggeration</dt><dd>${fmt(DIVE.localVE(Math.max(r.d, 1)), 1)}× at this depth</dd></div>`;
   // water at the ROV
   const w = DIVE.waterAt(r.e, r.n, r.d); HUD.lastWater = w;
@@ -9356,7 +9380,7 @@ function onDiveLeave() { if (typeof DIVE.sitesLeave === 'function') DIVE.sitesLe
    Tab / Shift+Tab pick a site, G flies there, F follows the nearest dive track,
    a card opens within 300 m and Enter shows what was measured there. Every site
    visited goes into the end-of-dive table, next to what the analysis says.
-   Also here: the mini-map (M) and the band and contact line in Overview.
+   Also here: the map (M; click to move the ROV) and the band and contact line in Overview.
    ===================================================================================== */
 const SITES = {list: [], i: -1, visits: new Map(), near: null, open: false, t: 0, mapImg: null, mapT: 0};
 const SITE_KIND = {dive: 'dive track', cast: 'cast', bio: 'biology'};
@@ -9496,7 +9520,6 @@ DIVE.escape = () => {
   const rp = $('#hud-rov-panel'); if (rp && !rp.hidden) { rp.hidden = true; $('#hud-rov').focus({preventScroll: true}); return true; }
   if (SITES.open) { SITES.open = false; SITES.t = 0; return true; }
   if (DIVE.auto) { DIVE.cancelAuto(); return true; }
-  if (DIVE.map) { DIVE.map = false; $('#minimap').hidden = true; return true; }
   return false;
 };
 
@@ -9517,22 +9540,71 @@ function showDiveEnd() {
   const d = $('#dlg-dive-end'); if (!d.open) d.showModal();
 }
 
-/* ---------- mini-map ------------------------------------------------------------------------- */
-DIVE.drawMap = () => {
-  const now = performance.now(); if (now - SITES.mapT < 100) return; SITES.mapT = now;
-  const cv = $('#minimap'), g = cv.getContext('2d'), W = cv.width, H = cv.height, ds = DIVE.ds, B = DIVE.bounds(ds), sc = Math.min(W / (B.e1 - B.e0), H / (B.n1 - B.n0)), ox = (W - (B.e1 - B.e0) * sc) / 2, oy = (H - (B.n1 - B.n0) * sc) / 2;
-  const X = e => ox + (e - B.e0) * sc, Y = n => H - oy - (n - B.n0) * sc;
-  if (!SITES.mapImg) { const img = g.createImageData(W, H), gr = ds.grid, dmax = Math.max(1, -gr.min || fullDepth(ds));
-    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const e = B.e0 + (i - ox) / sc, n = B.n0 + (H - oy - j) / sc, p = DIVE.ll(e, n), z = gridAt(gr, p.lon, p.lat), k = (j * W + i) * 4;
-      if (Number.isNaN(z)) { img.data[k + 3] = 0; continue; } const c = z >= 0 ? DIVE.LAND : DIVE.ramp(DIVE.FLOOR, Math.sqrt(-z / dmax)); img.data[k] = c[0] * 255; img.data[k + 1] = c[1] * 255; img.data[k + 2] = c[2] * 255; img.data[k + 3] = 255; }
-    SITES.mapImg = img; }
-  g.putImageData(SITES.mapImg, 0, 0);
-  const an = HUD.an; if (an && an.lines.tc.length) { g.strokeStyle = cssVar('--boundary'); g.lineWidth = 1.5; g.beginPath(); for (const s of an.lines.tc) { g.moveTo(X(s.a.x * 1000), Y(s.a.y * 1000)); g.lineTo(X(s.b.x * 1000), Y(s.b.y * 1000)); } g.stroke(); }
-  g.strokeStyle = 'rgba(228,231,234,.6)'; g.lineWidth = 1; for (const d of (ds.ext && ds.ext.dives) || []) { g.beginPath(); let pen = false; for (const p of d.pts) { if (!Number.isFinite(p.x)) { pen = false; continue; } g[pen ? 'lineTo' : 'moveTo'](X(p.x * 1000), Y(p.y * 1000)); pen = true; } g.stroke(); }
-  SITES.list.forEach((s, k) => { const x = X(s.x * 1000), y = Y(s.y * 1000); g.fillStyle = k === SITES.i ? cssVar('--ink') : s.kind === 'bio' ? cssVar('--slot-biology') : s.kind === 'cast' ? cssVar('--slot-physics') : cssVar('--slot-stations');
-    g.beginPath(); if (s.kind === 'cast') g.arc(x, y, 3, 0, 7); else if (s.kind === 'bio') { g.moveTo(x, y - 3.5); g.lineTo(x + 3.5, y + 3); g.lineTo(x - 3.5, y + 3); } else g.rect(x - 2.5, y - 2.5, 5, 5); g.fill(); });
-  const r = DIVE.rov, h = r.hdg * Math.PI / 180; g.save(); g.translate(X(r.e), Y(r.n)); g.rotate(h); g.fillStyle = cssVar('--ink'); g.strokeStyle = cssVar('--well'); g.lineWidth = 1.5; g.beginPath(); g.moveTo(0, -7); g.lineTo(5, 5); g.lineTo(0, 2); g.lineTo(-5, 5); g.closePath(); g.stroke(); g.fill(); g.restore();
+/* ---------- map: top left, north up, centred on the ROV; click or tap to move the ROV there ---------- */
+SITES.spans = [1000, 3000, 10000, 30000, 0];   // metres across the map; 0 is the whole site
+SITES.zoom = 2; SITES.hover = null;
+DIVE.mapBase = () => {   // the whole site from above, drawn once per dataset
+  if (SITES.mapImg) return SITES.mapImg;
+  const ds = DIVE.ds, B = DIVE.bounds(ds), gr = ds.grid, dmax = Math.max(1, -gr.min || fullDepth(ds)), bsc = 512 / Math.max(B.e1 - B.e0, B.n1 - B.n0);
+  const w = Math.max(1, Math.round((B.e1 - B.e0) * bsc)), h = Math.max(1, Math.round((B.n1 - B.n0) * bsc)), c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'), img = g.createImageData(w, h);
+  const Z = new Float32Array(w * h); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const p = DIVE.ll(B.e0 + (i + 0.5) / bsc, B.n1 - (j + 0.5) / bsc); Z[j * w + i] = gridAt(gr, p.lon, p.lat); }
+  // hill shading, light from the north-west, so the relief reads from above; exaggerated to the site's own relief
+  const zr = Math.max(1, (gr.max ?? 0) - (gr.min ?? -dmax)), kz = 0.5 * Math.max(w, h) / zr * 6, at = (i, j) => { const v = Z[Math.max(0, Math.min(h - 1, j)) * w + Math.max(0, Math.min(w - 1, i))]; return Number.isNaN(v) ? NaN : v; };
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const z = Z[j * w + i], k = (j * w + i) * 4; if (Number.isNaN(z)) continue;
+    const dx = (at(i + 1, j) - at(i - 1, j)) * kz / 2 || 0, dy = (at(i, j - 1) - at(i, j + 1)) * kz / 2 || 0, nz = 1 / Math.hypot(dx, dy, 1), lit = (-dx * -0.6 + -dy * 0.6 + 0.53) * nz, sh = Math.max(0.55, Math.min(1.35, 0.45 + lit));
+    const col = z >= 0 ? DIVE.LAND : DIVE.ramp(DIVE.FLOOR, Math.sqrt(-z / dmax)); img.data[k] = Math.min(255, col[0] * 255 * sh); img.data[k + 1] = Math.min(255, col[1] * 255 * sh); img.data[k + 2] = Math.min(255, col[2] * 255 * sh); img.data[k + 3] = 255; }
+  g.putImageData(img, 0, 0); return (SITES.mapImg = c);
 };
+DIVE.mapView = (cw, ch) => { const B = DIVE.bounds(DIVE.ds), span = SITES.spans[SITES.zoom], r = DIVE.rov;
+  const v = span ? {sc: cw / span, ce: r.e, cn: r.n} : {sc: Math.min(cw / (B.e1 - B.e0), ch / (B.n1 - B.n0)), ce: (B.e0 + B.e1) / 2, cn: (B.n0 + B.n1) / 2};
+  v.X = e => cw / 2 + (e - v.ce) * v.sc; v.Y = n => ch / 2 - (n - v.cn) * v.sc; v.E = x => v.ce + (x - cw / 2) / v.sc; v.N = y => v.cn - (y - ch / 2) / v.sc; return v; };
+const fmtSpan = m => m >= 1000 ? fmt(m / 1000, m % 1000 ? 1 : 0) + ' km' : fmt(m, 0) + ' m';
+DIVE.drawMap = force => {
+  const now = performance.now(); if (!force && now - SITES.mapT < 100) return; SITES.mapT = now;
+  const cv = $('#minimap'); if (!cv || !DIVE.map || !DIVE.ds) return; const cw = cv.clientWidth, ch = cv.clientHeight; if (!cw || !ch) return;
+  const dpr = Math.min(2, window.devicePixelRatio || 1); if (cv.width !== Math.round(cw * dpr) || cv.height !== Math.round(ch * dpr)) { cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr); }
+  const g = cv.getContext('2d'), ds = DIVE.ds, B = DIVE.bounds(ds), v = DIVE.mapView(cw, ch), X = v.X, Y = v.Y; g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.fillStyle = cssVar('--well'); g.fillRect(0, 0, cw, ch);
+  g.imageSmoothingEnabled = true; g.drawImage(DIVE.mapBase(), X(B.e0), Y(B.n1), (B.e1 - B.e0) * v.sc, (B.n1 - B.n0) * v.sc);
+  const an = HUD.an; if (an && an.lines.tc.length) { g.strokeStyle = cssVar('--boundary'); g.lineWidth = 1.5; g.beginPath(); for (const s of an.lines.tc) { g.moveTo(X(s.a.x * 1000), Y(s.a.y * 1000)); g.lineTo(X(s.b.x * 1000), Y(s.b.y * 1000)); } g.stroke(); }
+  g.strokeStyle = cssVar('--ink-2'); g.lineWidth = 1; for (const d of (ds.ext && ds.ext.dives) || []) { g.beginPath(); let pen = false; for (const p of d.pts) { if (!Number.isFinite(p.x)) { pen = false; continue; } g[pen ? 'lineTo' : 'moveTo'](X(p.x * 1000), Y(p.y * 1000)); pen = true; } g.stroke(); }
+  SITES.list.forEach((s, k) => { const x = X(s.x * 1000), y = Y(s.y * 1000); if (x < -6 || y < -6 || x > cw + 6 || y > ch + 6) return;
+    g.fillStyle = k === SITES.i ? cssVar('--ink') : s.kind === 'bio' ? cssVar('--slot-biology') : s.kind === 'cast' ? cssVar('--slot-physics') : cssVar('--slot-stations');
+    g.beginPath(); if (s.kind === 'cast') g.arc(x, y, 3.5, 0, 7); else if (s.kind === 'bio') { g.moveTo(x, y - 4); g.lineTo(x + 4, y + 3.5); g.lineTo(x - 4, y + 3.5); } else g.rect(x - 3, y - 3, 6, 6); g.fill(); });
+  const hv = SITES.hover; if (hv) { const x = X(hv.e), y = Y(hv.n); g.strokeStyle = hv.ok ? cssVar('--ink') : cssVar('--ink-3'); g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, 7, 0, 7); g.moveTo(x - 11, y); g.lineTo(x - 4, y); g.moveTo(x + 4, y); g.lineTo(x + 11, y); g.moveTo(x, y - 11); g.lineTo(x, y - 4); g.moveTo(x, y + 4); g.lineTo(x, y + 11); g.stroke(); }
+  const r = DIVE.rov, h = r.hdg * Math.PI / 180; g.save(); g.translate(X(r.e), Y(r.n)); g.rotate(h); g.fillStyle = cssVar('--ink'); g.strokeStyle = cssVar('--well'); g.lineWidth = 2; g.beginPath(); g.moveTo(0, -9); g.lineTo(6, 6); g.lineTo(0, 2.5); g.lineTo(-6, 6); g.closePath(); g.stroke(); g.fill(); g.restore();
+  // north and scale
+  g.font = `600 11px ${cssVar('--font-body')}`; g.textAlign = 'center'; g.textBaseline = 'top'; g.fillStyle = cssVar('--ink'); g.fillText('N', cw - 12, 6); g.beginPath(); g.moveTo(cw - 12, 19); g.lineTo(cw - 15, 26); g.lineTo(cw - 9, 26); g.closePath(); g.fill();
+  const want = cw * 0.28 / v.sc, step = [100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000].find(s => s >= want) || 100000, px = step * v.sc;
+  g.strokeStyle = cssVar('--ink'); g.lineWidth = 2; g.beginPath(); g.moveTo(8, ch - 8); g.lineTo(8 + px, ch - 8); g.stroke(); g.textAlign = 'left'; g.textBaseline = 'bottom'; g.fillText(fmtSpan(step), 8, ch - 11);
+};
+DIVE.teleport = (e, n) => {
+  const r = DIVE.rov, B = DIVE.bounds(DIVE.ds), m = 5;
+  if (e < B.e0 + m || e > B.e1 - m || n < B.n0 + m || n > B.n1 - m) { DIVE.note('That point is outside the seafloor grid'); return false; }
+  const fl = DIVE.floorAt(e, n);
+  if (!Number.isFinite(fl)) { DIVE.note('No seafloor data there'); return false; }
+  if (fl <= 2) { DIVE.note('That point is land'); return false; }
+  if (DIVE.auto) DIVE.cancelAuto();
+  const d0 = r.d; Object.assign(r, {e, n, ve: 0, vn: 0, vd: 0, spd: 0, floor: fl}); if (r.d > fl - 2) r.d = Math.max(0, fl - 2);
+  const p = DIVE.ll(e, n), at = `${fmtLat(p.lat)} ${fmtLon(p.lon)}`;
+  DIVE.note(r.d < d0 - 0.05 ? `Moved to ${at}. The floor there is ${fmt(fl, 0)} m, so the ROV sits 2 m above it` : `Moved to ${at}, still at ${fmt(r.d, 1)} m`);
+  DIVE.drawMap(true); return true;
+};
+function initMap() {
+  const cv = $('#minimap'), hint = $('#map-hint'), idle = 'Click the map to move the ROV there';
+  const at = ev => { const b = cv.getBoundingClientRect(), v = DIVE.mapView(b.width, b.height), e = v.E(ev.clientX - b.left), n = v.N(ev.clientY - b.top), B = DIVE.bounds(DIVE.ds), fl = DIVE.floorAt(e, n);
+    const inside = e > B.e0 && e < B.e1 && n > B.n0 && n < B.n1; return {e, n, fl, ok: inside && Number.isFinite(fl) && fl > 2, inside}; };
+  const span = () => { const s = SITES.spans[SITES.zoom]; return s ? `${fmtSpan(s)} across` : 'Whole site'; };
+  const zoom = d => { SITES.zoom = Math.max(0, Math.min(SITES.spans.length - 1, SITES.zoom + d)); $('#map-in').disabled = SITES.zoom === 0; $('#map-out').disabled = SITES.zoom === SITES.spans.length - 1; hint.textContent = span(); DIVE.drawMap(true); };
+  cv.addEventListener('pointermove', ev => { if (!DIVE.ds) return; const p = at(ev); SITES.hover = p;
+    hint.textContent = p.ok ? `Floor ${fmt(p.fl, 0)} m here: click to move` : !p.inside || !Number.isFinite(p.fl) ? 'No seafloor data here' : 'Land'; DIVE.drawMap(true); });
+  cv.addEventListener('pointerleave', () => { SITES.hover = null; hint.textContent = idle; DIVE.drawMap(true); });
+  cv.addEventListener('click', ev => { if (!DIVE.ds) return; const p = at(ev); DIVE.teleport(p.e, p.n); SITES.hover = null; $('#dive').focus({preventScroll: true}); });
+  cv.addEventListener('wheel', ev => { ev.preventDefault(); ev.stopPropagation(); zoom(ev.deltaY < 0 ? -1 : 1); }, {passive: false});
+  $('#map-in').addEventListener('click', () => zoom(-1)); $('#map-out').addEventListener('click', () => zoom(1));
+  zoom(0); hint.textContent = idle;
+}
 
 /* ---------- Overview: the thermocline band surface and the contact line ------------------------ */
 function buildBoundary() {

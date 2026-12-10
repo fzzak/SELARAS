@@ -85,7 +85,6 @@
   <canvas id="dive-gl"></canvas>
   <p id="dive-msg" class="dive-msg" hidden></p>
   <div id="hud" class="hud"></div>
-  <canvas id="minimap" class="minimap" width="220" height="220" hidden aria-label="Mini-map: seafloor from above, the ROV and dive sites"></canvas>
   <p id="dive-debug" class="dive-debug" hidden></p>
   <div id="dive-help" class="dive-help" hidden role="dialog" aria-labelledby="dh-t">
     <div class="dh-in">
@@ -100,11 +99,12 @@
         <tr><th scope="row"><kbd>←</kbd> <kbd>A</kbd> / <kbd>→</kbd> <kbd>D</kbd></th><td>Turn left / right</td></tr>
         <tr><th scope="row"><kbd>Q</kbd> <kbd>PgUp</kbd> / <kbd>E</kbd> <kbd>PgDn</kbd></th><td>Up / down</td></tr>
         <tr><th scope="row"><kbd>Shift</kbd>, <kbd>Space</kbd></th><td>Boost, stop</td></tr>
-        <tr><th scope="row">Scroll</th><td>Speed: precise about 1 m/s, survey about 25 m/s, transit about 1 km/s</td></tr>
+        <tr><th scope="row">Scroll, <kbd>[</kbd> <kbd>]</kbd></th><td>Max speed, 0.2 m/s to 2 km/s; or drag the Max speed slider</td></tr>
+        <tr><th scope="row">Map click</th><td>Move the ROV to that point at the same depth (scroll on the map to zoom)</td></tr>
         <tr><th scope="row"><kbd>Tab</kbd> / <kbd>Shift</kbd> <kbd>Tab</kbd></th><td>Next / previous site</td></tr>
         <tr><th scope="row"><kbd>G</kbd>, <kbd>F</kbd></th><td>Autopilot to the site, follow the dive track</td></tr>
         <tr><th scope="row"><kbd>Enter</kbd></th><td>Open the site within 300 m</td></tr>
-        <tr><th scope="row"><kbd>L</kbd>, <kbd>M</kbd>, <kbd>H</kbd></th><td>Lights, mini-map, this panel</td></tr>
+        <tr><th scope="row"><kbd>L</kbd>, <kbd>M</kbd>, <kbd>H</kbd></th><td>Lights, map, this panel</td></tr>
         <tr><th scope="row"><kbd>O</kbd>, <kbd>Esc</kbd></th><td>Overview (Esc closes a card or the autopilot first)</td></tr>
         <tr><th scope="row">Drag</th><td>Look around (double-click to reset)</td></tr>
       </tbody></table>

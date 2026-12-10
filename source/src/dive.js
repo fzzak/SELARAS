@@ -8,7 +8,7 @@
    ===================================================================================== */
 const DIVE = {
   on: false, ready: false, ds: null, three: null, raf: 0, last: 0, keys: new Set(), help: false, map: false, debug: false, lights: true, drift: false,
-  tier: 0, TIERS: [{v: 1, label: 'precise', chase: 9}, {v: 25, label: 'survey', chase: 70}, {v: 1000, label: 'transit', chase: 1600}],
+  tier: 0, vset: 1, map: true, TIERS: [{v: 1, label: 'precise', chase: 9}, {v: 25, label: 'survey', chase: 70}, {v: 1000, label: 'transit', chase: 1600}],
   rov: {e: 0, n: 0, d: 0, hdg: 0, ve: 0, vn: 0, vd: 0, spd: 0}, yawRate: 0, look: {yaw: 0, pitch: 0.4}, ft: [], reduce: false, auto: null,
 };
 DIVE.reduceMQ = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
@@ -154,7 +154,7 @@ DIVE.startPoint = () => { const ok = (e, n) => { const f = DIVE.floorAt(e, n); r
   const b = DIVE.bounds(DIVE.ds), step = Math.max(10, (b.e1 - b.e0) / 400);
   for (let rad = step; rad < (b.e1 - b.e0); rad += step) for (let k = 0; k < 64; k++) { const a = k / 64 * Math.PI * 2, e = Math.sin(a) * rad, n = Math.cos(a) * rad; if (e > b.e0 && e < b.e1 && n > b.n0 && n < b.n1 && ok(e, n)) return {e, n}; }
   return {e: 0, n: 0}; };
-DIVE.resetRov = ds => { const r = DIVE.rov, p0 = DIVE.startPoint(); Object.assign(r, {e: p0.e, n: p0.n, d: 0, hdg: 0, ve: 0, vn: 0, vd: 0, spd: 0}); DIVE.yawRate = 0; DIVE.look = {yaw: 0, pitch: 0.4}; DIVE.tier = 0; DIVE.auto = null; };
+DIVE.resetRov = ds => { const r = DIVE.rov, p0 = DIVE.startPoint(); Object.assign(r, {e: p0.e, n: p0.n, d: 0, hdg: 0, ve: 0, vn: 0, vd: 0, spd: 0}); DIVE.yawRate = 0; DIVE.look = {yaw: 0, pitch: 0.4}; DIVE.tier = 0; DIVE.vset = 1; DIVE.auto = null; };
 async function setView(v) {
   if (v === 'dive' && !S.ds) return;
   if (v === S.view) return;
@@ -186,7 +186,9 @@ DIVE.input = () => { const k = DIVE.keys, has = (...a) => a.some(x => k.has(x));
   return {fwd: (has('ArrowUp', 'w') ? 1 : 0) - (has('ArrowDown', 's') ? 1 : 0), yaw: (has('ArrowRight', 'd') ? 1 : 0) - (has('ArrowLeft', 'a') ? 1 : 0),
     vert: (has('e', 'PageDown') ? 1 : 0) - (has('q', 'PageUp') ? 1 : 0), boost: k.has('Shift'), stop: k.has(' ')}; };
 DIVE.step = dt => {
-  const r = DIVE.rov, ds = DIVE.ds, tier = DIVE.TIERS[DIVE.tier], vmax = tier.v * 1;
+  // the pilot's max speed sets the view tier (chase distance, fog); the autopilot picks its own tier
+  if (!DIVE.auto) DIVE.tier = DIVE.tierOf(DIVE.vset);
+  const r = DIVE.rov, ds = DIVE.ds, tier = DIVE.TIERS[DIVE.tier], vmax = DIVE.auto ? tier.v : DIVE.vset;
   let inp = DIVE.input();
   if (DIVE.auto && typeof DIVE.autoInput === 'function') { const a = DIVE.autoInput(dt); if (a) inp = a; else DIVE.auto = null; }
   const boost = inp.boost ? 2.5 : 1, tau = inp.stop ? 0.25 : 1.5, k = 1 - Math.exp(-dt / tau);
@@ -260,7 +262,7 @@ function initDive() {
     if (DIVE.MOVE.has(k)) { e.preventDefault(); if (k !== 'Shift' && DIVE.auto && !e.repeat && typeof DIVE.cancelAuto === 'function') DIVE.cancelAuto('keys'); DIVE.keys.add(k); return; }
     if (k === 'Tab' && typeof DIVE.cycleSite === 'function') { e.preventDefault(); DIVE.cycleSite(e.shiftKey ? -1 : 1); return; }
     const act = {o: () => setView('overview'), Escape: () => (typeof DIVE.escape === 'function' && DIVE.escape()) || setView('overview'), h: () => DIVE.toggleHelp(), l: () => { DIVE.lights = !DIVE.lights; DIVE.note && DIVE.note(DIVE.lights ? 'Lights on' : 'Lights off'); },
-      m: () => { DIVE.map = !DIVE.map; $('#minimap').hidden = !DIVE.map; }, '`': () => { DIVE.debug = !DIVE.debug; $('#dive-debug').hidden = !DIVE.debug; },
+      m: () => { DIVE.map = !DIVE.map; $('#hud-map').hidden = !DIVE.map; }, '[': () => DIVE.setSpeed(DIVE.vset / 1.5, true), ']': () => DIVE.setSpeed(DIVE.vset * 1.5, true), '`': () => { DIVE.debug = !DIVE.debug; $('#dive-debug').hidden = !DIVE.debug; },
       g: () => DIVE.autopilot && DIVE.autopilot(), f: () => DIVE.follow && DIVE.follow(), Enter: () => DIVE.openNearest && DIVE.openNearest()}[k];
     if (act) { e.preventDefault(); act(); }
   });
@@ -271,12 +273,21 @@ function initDive() {
   cv.addEventListener('pointermove', e => { if (!drag) return; DIVE.look.yaw = drag.yaw - (e.clientX - drag.x) * 0.006; DIVE.look.pitch = Math.max(-0.5, Math.min(1.35, drag.pitch + (e.clientY - drag.y) * 0.005)); });
   const up = () => { drag = null; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   cv.addEventListener('dblclick', () => { DIVE.look = {yaw: 0, pitch: 0.4}; });
-  el.addEventListener('wheel', e => { if (!DIVE.on) return; e.preventDefault(); const n = Math.max(0, Math.min(DIVE.TIERS.length - 1, DIVE.tier + (e.deltaY < 0 ? 1 : -1))); if (n !== DIVE.tier) { DIVE.tier = n; DIVE.note && DIVE.note(`Speed: ${DIVE.TIERS[n].label}, about ${fmtSpeed(DIVE.TIERS[n].v)}`); } }, {passive: false});
+  el.addEventListener('wheel', e => { if (!DIVE.on) return; e.preventDefault(); DIVE.setSpeed(DIVE.vset * (e.deltaY < 0 ? 1.5 : 1 / 1.5), true); }, {passive: false});
   new ResizeObserver(() => DIVE.resize()).observe($('#dive-gl'));
   document.addEventListener('visibilitychange', () => { if (document.hidden) DIVE.stop(); else if (DIVE.on) DIVE.start(); });
   $('#dive-help-close').addEventListener('click', () => DIVE.toggleHelp(false));
   if (typeof initDiveHud === 'function') initDiveHud();
 }
+/* max speed: 0.2 m/s to 2 km/s, set by the slider under Speed, the scroll wheel or [ and ] */
+DIVE.VMIN = 0.2; DIVE.VMAX = 2000;
+DIVE.tierOf = v => v <= 5 ? 0 : v <= 200 ? 1 : 2;
+DIVE.setSpeed = (v, say) => {
+  v = Math.max(DIVE.VMIN, Math.min(DIVE.VMAX, v)); const p = Math.pow(10, Math.floor(Math.log10(v)) - 1); v = Math.round(v / p) * p;
+  DIVE.vset = v; if (!DIVE.auto) DIVE.tier = DIVE.tierOf(v); if (typeof HUD !== 'undefined' && HUD.syncSpeed) HUD.syncSpeed(true);
+  if (say && DIVE.note) DIVE.note(`Max speed ${fmtV(v)}`);
+};
+const fmtV = v => v >= 1000 ? fmt(v / 1000, 1) + ' km/s' : v >= 10 ? fmt(v, 0) + ' m/s' : fmt(v, 1) + ' m/s';
 const fmtSpeed = v => v >= 1000 ? fmt(v / 1000, 0) + ' km/s' : fmt(v, 0) + ' m/s';
 DIVE.toggleHelp = on => { DIVE.help = on === undefined ? !DIVE.help : on; $('#dive-help').hidden = !DIVE.help; if (DIVE.help) $('#dive-help-close').focus({preventScroll: true}); else $('#dive').focus({preventScroll: true}); };
 // initDive() runs at the end of the last Dive file (sites.js), once every part is declared

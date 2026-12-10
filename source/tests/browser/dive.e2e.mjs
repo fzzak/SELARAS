@@ -90,6 +90,22 @@ const fps = await pg.evaluate(() => DIVE.fps());
 check('frame rate at 1366x768 stays >= 30 fps', fps.fps >= 30, `${fps.fps.toFixed(0)} fps mean, worst frame ${fps.worstMs.toFixed(1)} ms`);
 check('arrow keys never scroll the page', await pg.evaluate(() => scrollY === 0 && document.scrollingElement.scrollTop === 0));
 
+// the map: click a point to move the ROV there at the same depth; land is refused; the speed slider sets the max speed
+{ await pg.evaluate(() => { DIVE.auto = null; const s = SITES.list.find(s => s.kind === 'cast'); DIVE.teleport(s.x * 1000 + 200, s.y * 1000); DIVE.rov.d = 50; SITES.zoom = 4; DIVE.drawMap(true); });
+  const t = await pg.evaluate(() => { const cv = document.querySelector('#minimap'), v = DIVE.mapView(cv.clientWidth, cv.clientHeight), B = DIVE.bounds(DIVE.ds);
+    let deep = null, land = null; for (let i = 0; i < 20000 && !(deep && land); i++) { const e = B.e0 + Math.random() * (B.e1 - B.e0), n = B.n0 + Math.random() * (B.n1 - B.n0), f = DIVE.floorAt(e, n);
+      if (!deep && f > 80) deep = {x: v.X(e), y: v.Y(n), e, n}; if (!land && f <= 0) land = {x: v.X(e), y: v.Y(n)}; } return {deep, land}; });
+  const box = await pg.locator('#minimap').boundingBox();
+  await pg.mouse.click(box.x + t.deep.x, box.y + t.deep.y); await pg.waitForTimeout(200);
+  const a = await pg.evaluate(() => ({e: DIVE.rov.e, n: DIVE.rov.n, d: DIVE.rov.d}));
+  check('map click moves the ROV across, not up or down', Math.hypot(a.e - t.deep.e, a.n - t.deep.n) < 600 && Math.abs(a.d - 50) < 0.5, `${Math.round(Math.hypot(a.e - t.deep.e, a.n - t.deep.n))} m from the click, depth ${a.d.toFixed(1)} m`);
+  if (t.land) { await pg.mouse.click(box.x + t.land.x, box.y + t.land.y); await pg.waitForTimeout(200); const b2 = await pg.evaluate(() => DIVE.rov.e);
+    check('map click on land is refused', b2 === a.e && /land/i.test(await pg.textContent('#hud-note'))); }
+  await pg.locator('#hud-speed').fill('500'); const v1 = await pg.evaluate(() => DIVE.vset); await pg.focus('#dive'); await pg.keyboard.down('w'); await pg.waitForTimeout(5000); await pg.keyboard.up('w');
+  const sp = await pg.evaluate(() => Math.hypot(DIVE.rov.ve, DIVE.rov.vn));
+  check('speed slider sets the max speed', v1 === 20 && sp > 16 && sp <= 20.5, `slider ${v1} m/s, reached ${sp.toFixed(1)} m/s`);
+  await pg.evaluate(() => { DIVE.setSpeed(1); SITES.zoom = 2; }); }
+
 // back to Overview: end-of-dive table matches the analysis, selection kept
 await pg.keyboard.press('o'); await wait(500);
 const end = await pg.evaluate(() => { const a = analysisFor(S.ds); return { open: document.querySelector('#dlg-dive-end').open, rows: SITES.rows().map(r => { const s = SITES.list.find(x => x.id === r.site), b = ANALYSIS.at(a, s.x, s.y); const v = SITES.visits.get(s), w = DIVE.waterAt(s.x * 1000, s.y * 1000, v.depth); return { site: r.site, ok: (b ? Math.abs(b.up - r.band_top_m) < 0.06 && Math.abs(b.lo - r.band_base_m) < 0.06 : r.band_top_m === null) && (v.km > 0.01 || (Number.isNaN(w.temperature_c.v) ? r.temperature_c === null : Math.abs(w.temperature_c.v - r.temperature_c) < 0.006)) }; }), sel: S.sel.filter(Boolean), view: S.view }; });

@@ -39,7 +39,7 @@ DIVE.currentAt = (e, n, d, ds = DIVE.ds) => { if (!ds.currents.length) return nu
 function initDiveHud() {
   $('#hud').innerHTML = `
     <div class="hud-top"><canvas id="hud-tape" width="440" height="34" aria-hidden="true"></canvas><p class="hud-note" id="hud-note" role="status" aria-live="polite"></p></div>
-    <div class="hud-col hud-left"><dl class="hud-box hud-nav" id="hud-nav"></dl>
+    <div class="hud-col hud-left"><section class="hud-box hud-map" id="hud-map" aria-label="Map"><canvas id="minimap" role="img" aria-label="Map of the site from above: the ROV, dive tracks and sites. Click or tap a point to move the ROV there at the same depth."></canvas><div class="map-bar"><button type="button" class="btn sm" id="map-out" aria-label="Zoom the map out">−</button><button type="button" class="btn sm" id="map-in" aria-label="Zoom the map in">+</button><span id="map-hint" class="src">Click the map to move the ROV there</span></div></section><div class="hud-box hud-navbox"><dl class="hud-nav" id="hud-nav"></dl><label class="hud-speed"><span>Max speed</span><input type="range" id="hud-speed" min="0" max="1000" step="1" aria-describedby="hud-speed-v"><output id="hud-speed-v"></output></label></div>
     <section class="hud-box hud-water" aria-label="Water at the ROV"><h3>Water at the ROV</h3><table><tbody id="hud-water"></tbody></table></section>
     <section class="hud-box hud-bound" aria-label="Boundary here"><div id="hud-bound"></div></section></div>
     <div class="hud-col hud-right"><div class="hud-box hud-strip"><canvas id="hud-strip" width="92" height="360" aria-label="Depth strip: the band, the seafloor and the ROV on the same depth axis as Overview"></canvas></div>
@@ -47,6 +47,13 @@ function initDiveHud() {
     <div class="hud-keys"><button type="button" class="btn sm" id="hud-lights" aria-pressed="true">Lights</button><button type="button" class="btn sm" id="hud-help">Keys (H)</button><button type="button" class="btn sm" id="hud-over">Overview (O)</button><button type="button" class="btn sm" id="hud-rov">ROV model…</button><input type="file" id="hud-rov-file" accept=".glb,model/gltf-binary" hidden></div>
     <div class="hud-box hud-rov" id="hud-rov-panel" hidden role="group" aria-labelledby="hud-rov-t"><h3 id="hud-rov-t">ROV model</h3><p id="hud-rov-now"></p><p class="src">A .glb you choose is read on this computer and kept in this browser only. It is never uploaded and is not part of this page.</p><div class="site-btns"><button type="button" class="btn sm" id="hud-rov-pick">Choose a .glb…</button><button type="button" class="btn sm" id="hud-rov-flip">Turn the model around</button><button type="button" class="btn sm" id="hud-rov-reset">Use the drawn ROV</button><button type="button" class="btn sm" id="hud-rov-close">Close</button></div></div>
     <div class="hud-touch" id="hud-touch" aria-label="Touch controls">${[['ArrowUp', '▲', 'Forward'], ['ArrowLeft', '◀', 'Turn left'], ['ArrowRight', '▶', 'Turn right'], ['ArrowDown', '▼', 'Back'], ['q', 'Up', 'Ascend'], ['e', 'Down', 'Descend']].map(([k, t, l]) => `<button type="button" class="btn" data-key="${k}" aria-label="${l}">${t}</button>`).join('')}</div>`;
+  // max speed slider: log scale, 0.2 m/s to 2 km/s
+  const sl = $('#hud-speed'), L0 = Math.log10(DIVE.VMIN), L1 = Math.log10(DIVE.VMAX);
+  HUD.syncSpeed = force => { if (force || document.activeElement !== sl) sl.value = Math.round((Math.log10(DIVE.vset) - L0) / (L1 - L0) * 1000);
+    const t = DIVE.auto ? `autopilot, ${DIVE.TIERS[DIVE.tier].label}` : DIVE.TIERS[DIVE.tierOf(DIVE.vset)].label; $('#hud-speed-v').textContent = `${fmtV(DIVE.vset)}, ${t}`; sl.setAttribute('aria-valuetext', fmtV(DIVE.vset)); };
+  sl.addEventListener('input', () => DIVE.setSpeed(Math.pow(10, L0 + sl.value / 1000 * (L1 - L0))));
+  sl.addEventListener('change', () => $('#dive').focus({preventScroll: true}));
+  initMap();
   $('#hud-drift').addEventListener('click', () => { DIVE.drift = !DIVE.drift; $('#hud-drift').setAttribute('aria-pressed', DIVE.drift); $('#hud-drift').textContent = 'Drift: ' + (DIVE.drift ? 'on' : 'off'); });
   $('#hud-lights').addEventListener('click', () => { DIVE.lights = !DIVE.lights; });
   $('#hud-help').addEventListener('click', () => DIVE.toggleHelp());
@@ -80,11 +87,10 @@ DIVE.hudUpdate = dt => {
   HUD.drawTape(r.hdg);
   if (HUD.noteUntil && now > HUD.noteUntil) { $('#hud-note').classList.remove('on'); HUD.noteUntil = 0; }
   if (now - HUD.t < 120) return; HUD.t = now;
-  const p = DIVE.ll(r.e, r.n), alt = Number.isFinite(r.floor) ? r.floor - r.d : NaN, tier = DIVE.TIERS[DIVE.tier];
+  const p = DIVE.ll(r.e, r.n), alt = Number.isFinite(r.floor) ? r.floor - r.d : NaN; HUD.syncSpeed();
   $('#hud-nav').innerHTML = `<div><dt>Depth</dt><dd>${fmt(r.d, 1)} m</dd></div><div><dt>Altitude</dt><dd>${Number.isFinite(alt) ? fmt(alt, 1) + ' m' : '–'}</dd></div>
     <div><dt>Speed</dt><dd>${r.spd >= 100 ? fmt(r.spd / 1000, 2) + ' km/s' : fmt(r.spd, 1) + ' m/s'}</dd></div><div><dt>Heading</dt><dd>${String(Math.round(r.hdg) % 360).padStart(3, '0')}°</dd></div>
     <div class="wide"><dt>Position</dt><dd>${fmtLat(p.lat)} ${fmtLon(p.lon)}</dd></div>
-    <div class="wide"><dt>Speed tier</dt><dd class="t">${tier.label}, about ${fmtSpeed(tier.v)} (scroll)</dd></div>
     <div class="wide"><dt>Vertical exaggeration</dt><dd>${fmt(DIVE.localVE(Math.max(r.d, 1)), 1)}× at this depth</dd></div>`;
   // water at the ROV
   const w = DIVE.waterAt(r.e, r.n, r.d); HUD.lastWater = w;

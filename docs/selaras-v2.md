@@ -136,6 +136,15 @@ Across casts:
 └────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
+The sketch is the first layout. Since then the left column starts with a **map** (north up, centred on
+the ROV, hill-shaded seafloor, dive tracks, sites and the contact line; zoom 1, 3, 10, 30 km or the whole
+site with − / + or the wheel over it; M hides it). Clicking or tapping the map moves the ROV to that point
+at the same depth: only east and north change. If the floor there is shallower than the ROV, the ROV is
+put 2 m above it and the note says so; land and points without seafloor data are refused. Under the
+readouts, a **Max speed** slider (log scale, 0.2 m/s to 2 km/s; also the wheel and `[` `]`) replaces the
+three fixed speed tiers. The tier that sets chase distance and fog follows from it: precise up to 5 m/s,
+survey up to 200 m/s, transit above.
+
 All HUD text sits on a semi-opaque `--hud` backing (≥ 4.5:1 for every text token over the
 brightest scene pixel). Numbers in Plex Mono, labels in Plex Sans, sentence case, units always.
 
