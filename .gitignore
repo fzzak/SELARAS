@@ -38,3 +38,6 @@ __pycache__/
 # app source and tools are never raw data
 !source/src/**
 !source/tools/**
+
+# browser test output
+e2e-out/

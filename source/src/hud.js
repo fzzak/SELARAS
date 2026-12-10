@@ -151,5 +151,8 @@ HUD.scaleMarkers = () => { if (!HUD.bioGroup) return; const s = Math.max(1, DIVE
 function onDiveEnter() {
   if (HUD.ds !== DIVE.ds || HUD.anKey !== DIVE.ds._anKey) { HUD.an = S.ds.casts.length ? analysisFor(S.ds) : null; HUD.ds = DIVE.ds; HUD.anKey = DIVE.ds._anKey; HUD.rel = null; if (DIVE.ready) HUD.buildScene(); }
   if (typeof DIVE.sitesEnter === 'function') DIVE.sitesEnter();
+  // first visit on this browser: the three-step panel (H reopens it)
+  let seen = true; try { seen = localStorage.getItem('selaras.diveIntro') === '1'; localStorage.setItem('selaras.diveIntro', '1'); } catch (e) { /* storage off: skip */ }
+  if (!seen && DIVE.ready) DIVE.toggleHelp(true);
 }
 function onDiveLeave() { if (typeof DIVE.sitesLeave === 'function') DIVE.sitesLeave(); }

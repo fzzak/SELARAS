@@ -27,6 +27,18 @@ let R = null, ovCtx = null, dpr = 1, drawQueued = false;
 // One scale for every measured field (slate to cyan to near-white); the seafloor is neutral grey relief.
 // The lowest stop stays >= 2:1 against --bg so low values read as data, not as missing.
 const FIELD = makeRamp([[0, '#2a4a5c'],[0.35, '#1f5f7a'], [0.7, '#4fb3d9'], [1, '#e8f7fd']]);
+// cmocean ramps per variable (Thyng et al. 2016; stops in docs/selaras-v2.md). The darkest 12% is skipped so the
+// lowest values still read against the dark UI; a variable without its own ramp keeps FIELD.
+const CMOCEAN = {
+  temperature_c: '#042333 #2c3395 #744992 #b15f82 #eb7655 #fbb43d #e8fa5b',
+  salinity_psu: '#2a186c #14439c #206e8b #3c9387 #5ab978 #aad85c #fdef9a',
+  oxygen_umol_kg: '#400505 #8f1a1a #5f5f5f #8f8f8f #c4c4c4 #e6dd5a #dcae19',
+  chlorophyll_mg_m3: '#112d1c #0f4622 #1c6b2b #3d8f3d #6db560 #a3d78a #d7f9d0',
+  turbidity_ntu: '#221e1b #50291c #7a4425 #a1692b #bf9747 #d3c671 #e9f6ab',
+  transmission_pct: '#000000 #2b2b2b #555555 #808080 #aaaaaa #d5d5d5 #ffffff',
+};
+const FIELD_RAMPS = Object.fromEntries(Object.entries(CMOCEAN).map(([k, s]) => { const c = s.split(' '); return [k, makeRamp(c.map((h, i) => [i / (c.length - 1), h]))]; }));
+const fieldRamp = v => { const r = FIELD_RAMPS[v]; return r ? t => r(0.12 + 0.88 * Math.max(0, Math.min(1, t))) : FIELD; };
 const RAMP = {
   depth: makeRamp([[0, '#8d949b'], [0.5, '#5d646b'], [1, '#30353a']]),
   land: makeRamp([[0, '#3a3d40'], [1, '#585c60']]),
@@ -86,13 +98,13 @@ function fieldVisible() { const v = S.field; return VARS[v] && S.ds.varsPresent.
 function buildColumns() {
   S.cols = []; if (R) { R.removeMesh('col-physics'); R.removeMesh('col-chemistry'); }
   if (!fieldVisible()) { if (R) R.removeMesh('col'); return; }
-  const v = S.field, [lo, hi] = varRange(v), P = [], C = [], I = []; let nv = 0;
+  const v = S.field, [lo, hi] = varRange(v), P = [], C = [], I = [], RF = fieldRamp(v); let nv = 0;
   for (const s of S.ds.casts) {
     const a = s.prof.vars[v]; if (!a) continue; const d = s.prof.depth, f = s.prof.flag, w = S.sel.includes(s.id) ? 0.0105 : 0.0068;
     const x = sx(s.x), z = sz(s.y); let prev = -1; const lv = [];
     for (let i = 0; i < a.length; i++) {
       if (Number.isNaN(a[i]) || (f[i] === 1 && !S.showExt)) continue;
-      const y = sy(d[i]), c = f[i] === 1 ? EXT : FIELD((a[i] - lo) / (hi - lo));
+      const y = sy(d[i]), c = f[i] === 1 ? EXT : RF((a[i] - lo) / (hi - lo));
       P.push(x - w, y, z - w, x + w, y, z - w, x + w, y, z + w, x - w, y, z + w);
       for (let k = 0; k < 4; k++) C.push(c[0], c[1], c[2], 255);
       if (prev >= 0) for (let k = 0; k < 4; k++) { const k2 = (k + 1) % 4; I.push(prev + k, prev + k2, nv + k2, prev + k, nv + k2, nv + k); }

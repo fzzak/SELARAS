@@ -21,7 +21,7 @@
   --acc: #5cc8f0; --warn: #d9a62b; --crit: #d9534f; --err-text: #e48784;
   --ext: #545a61;                                   /* extended (not measured) sections, grey legend swatch */
   /* v2: one reserved boundary colour, and above / inside / below the band (Okabe-Ito, colour-blind checked; always with a shape) */
-  --boundary: #e07fb5; --rel-above: #56b4e9; --rel-inside: #e07fb5; --rel-below: #f0e442;
+  --boundary: #f08cc0; --rel-above: #5aa9f0; --rel-inside: #f08cc0; --rel-below: #f0e442;
   /* v2: slot identity colours */
   --hud: rgba(7, 10, 13, .82); --hud-line: rgba(196, 204, 212, .22);
   --slot-seafloor: #a39a8c; --slot-physics: #e8c547; --slot-chemistry: #45b5a6; --slot-currents: #8fa3bf; --slot-biology: #8fd16a; --slot-stations: #c9ced3;
@@ -332,6 +332,9 @@ kbd { font: 11px var(--font-mono); border: 1px solid var(--line-2); border-botto
 table.card-t { border-collapse: collapse; } table.card-t th, table.card-t td { padding: 2px 12px 2px 0; text-align: left; font-weight: 400; vertical-align: top; }
 table.card-t th { color: var(--ink-2); } table.card-t td.n { font-family: var(--font-mono); text-align: right; }
 .minimap[hidden] { display: none; }
+.dh-steps { margin: 0; padding-left: 20px; display: grid; gap: 6px; color: var(--ink); max-width: 62ch; }
+table.keys caption { text-align: left; color: var(--ink-2); padding-bottom: 4px; }
+.dh-in { max-height: calc(100% - 32px); overflow: auto; }
 
 </style>
 </head>
@@ -413,20 +416,25 @@ table.card-t th { color: var(--ink-2); } table.card-t td.n { font-family: var(--
   <div id="dive-help" class="dive-help" hidden role="dialog" aria-labelledby="dh-t">
     <div class="dh-in">
       <h2 id="dh-t">Flying the ROV</h2>
-      <table class="keys"><tbody>
+      <ol class="dh-steps">
+        <li><b>Move.</b> <kbd>↑</kbd> <kbd>↓</kbd> or <kbd>W</kbd> <kbd>S</kbd> drive, <kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd> turn, <kbd>Q</kbd> <kbd>E</kbd> rise and sink. Scroll changes the speed.</li>
+        <li><b>Read the water.</b> The left panels say what the water is at the ROV and where each number comes from: a cast within 500 m, or interpolated from the nearest three.</li>
+        <li><b>Visit sites.</b> <kbd>Tab</kbd> picks a dive, cast or biology site, <kbd>G</kbd> flies there and <kbd>Enter</kbd> opens what was measured. <kbd>O</kbd> returns to Overview with a table of every site you visited.</li>
+      </ol>
+      <table class="keys"><caption>Every key</caption><tbody>
         <tr><th scope="row"><kbd>↑</kbd> <kbd>W</kbd> / <kbd>↓</kbd> <kbd>S</kbd></th><td>Forward / back</td></tr>
         <tr><th scope="row"><kbd>←</kbd> <kbd>A</kbd> / <kbd>→</kbd> <kbd>D</kbd></th><td>Turn left / right</td></tr>
         <tr><th scope="row"><kbd>Q</kbd> <kbd>PgUp</kbd> / <kbd>E</kbd> <kbd>PgDn</kbd></th><td>Up / down</td></tr>
-        <tr><th scope="row"><kbd>Shift</kbd> · <kbd>Space</kbd></th><td>Boost · stop</td></tr>
-        <tr><th scope="row">Scroll</th><td>Speed: precise ≈ 1 m/s, survey ≈ 25 m/s, transit ≈ 1 km/s</td></tr>
-        <tr><th scope="row"><kbd>Tab</kbd> / <kbd>Shift</kbd> <kbd>Tab</kbd></th><td>Next / previous dive site</td></tr>
-        <tr><th scope="row"><kbd>G</kbd> · <kbd>F</kbd></th><td>Autopilot to the chosen site · follow the dive track</td></tr>
-        <tr><th scope="row"><kbd>Enter</kbd></th><td>Open the nearest record</td></tr>
-        <tr><th scope="row"><kbd>L</kbd> · <kbd>M</kbd> · <kbd>H</kbd></th><td>Lights · mini-map · this list</td></tr>
-        <tr><th scope="row"><kbd>O</kbd> · <kbd>Esc</kbd></th><td>Overview (Esc closes a card first)</td></tr>
+        <tr><th scope="row"><kbd>Shift</kbd>, <kbd>Space</kbd></th><td>Boost, stop</td></tr>
+        <tr><th scope="row">Scroll</th><td>Speed: precise about 1 m/s, survey about 25 m/s, transit about 1 km/s</td></tr>
+        <tr><th scope="row"><kbd>Tab</kbd> / <kbd>Shift</kbd> <kbd>Tab</kbd></th><td>Next / previous site</td></tr>
+        <tr><th scope="row"><kbd>G</kbd>, <kbd>F</kbd></th><td>Autopilot to the site, follow the dive track</td></tr>
+        <tr><th scope="row"><kbd>Enter</kbd></th><td>Open the site within 300 m</td></tr>
+        <tr><th scope="row"><kbd>L</kbd>, <kbd>M</kbd>, <kbd>H</kbd></th><td>Lights, mini-map, this panel</td></tr>
+        <tr><th scope="row"><kbd>O</kbd>, <kbd>Esc</kbd></th><td>Overview (Esc closes a card or the autopilot first)</td></tr>
         <tr><th scope="row">Drag</th><td>Look around (double-click to reset)</td></tr>
       </tbody></table>
-      <p class="t-dim">On a touch screen use the buttons at the bottom; a keyboard is recommended.</p>
+      <p class="t-dim">On a touch screen, hold the arrow buttons at the bottom. A keyboard is recommended.</p>
       <button type="button" class="btn" id="dive-help-close">Close</button>
     </div>
   </div>
@@ -8055,6 +8063,18 @@ let R = null, ovCtx = null, dpr = 1, drawQueued = false;
 // One scale for every measured field (slate to cyan to near-white); the seafloor is neutral grey relief.
 // The lowest stop stays >= 2:1 against --bg so low values read as data, not as missing.
 const FIELD = makeRamp([[0, '#2a4a5c'],[0.35, '#1f5f7a'], [0.7, '#4fb3d9'], [1, '#e8f7fd']]);
+// cmocean ramps per variable (Thyng et al. 2016; stops in docs/selaras-v2.md). The darkest 12% is skipped so the
+// lowest values still read against the dark UI; a variable without its own ramp keeps FIELD.
+const CMOCEAN = {
+  temperature_c: '#042333 #2c3395 #744992 #b15f82 #eb7655 #fbb43d #e8fa5b',
+  salinity_psu: '#2a186c #14439c #206e8b #3c9387 #5ab978 #aad85c #fdef9a',
+  oxygen_umol_kg: '#400505 #8f1a1a #5f5f5f #8f8f8f #c4c4c4 #e6dd5a #dcae19',
+  chlorophyll_mg_m3: '#112d1c #0f4622 #1c6b2b #3d8f3d #6db560 #a3d78a #d7f9d0',
+  turbidity_ntu: '#221e1b #50291c #7a4425 #a1692b #bf9747 #d3c671 #e9f6ab',
+  transmission_pct: '#000000 #2b2b2b #555555 #808080 #aaaaaa #d5d5d5 #ffffff',
+};
+const FIELD_RAMPS = Object.fromEntries(Object.entries(CMOCEAN).map(([k, s]) => { const c = s.split(' '); return [k, makeRamp(c.map((h, i) => [i / (c.length - 1), h]))]; }));
+const fieldRamp = v => { const r = FIELD_RAMPS[v]; return r ? t => r(0.12 + 0.88 * Math.max(0, Math.min(1, t))) : FIELD; };
 const RAMP = {
   depth: makeRamp([[0, '#8d949b'], [0.5, '#5d646b'], [1, '#30353a']]),
   land: makeRamp([[0, '#3a3d40'], [1, '#585c60']]),
@@ -8114,13 +8134,13 @@ function fieldVisible() { const v = S.field; return VARS[v] && S.ds.varsPresent.
 function buildColumns() {
   S.cols = []; if (R) { R.removeMesh('col-physics'); R.removeMesh('col-chemistry'); }
   if (!fieldVisible()) { if (R) R.removeMesh('col'); return; }
-  const v = S.field, [lo, hi] = varRange(v), P = [], C = [], I = []; let nv = 0;
+  const v = S.field, [lo, hi] = varRange(v), P = [], C = [], I = [], RF = fieldRamp(v); let nv = 0;
   for (const s of S.ds.casts) {
     const a = s.prof.vars[v]; if (!a) continue; const d = s.prof.depth, f = s.prof.flag, w = S.sel.includes(s.id) ? 0.0105 : 0.0068;
     const x = sx(s.x), z = sz(s.y); let prev = -1; const lv = [];
     for (let i = 0; i < a.length; i++) {
       if (Number.isNaN(a[i]) || (f[i] === 1 && !S.showExt)) continue;
-      const y = sy(d[i]), c = f[i] === 1 ? EXT : FIELD((a[i] - lo) / (hi - lo));
+      const y = sy(d[i]), c = f[i] === 1 ? EXT : RF((a[i] - lo) / (hi - lo));
       P.push(x - w, y, z - w, x + w, y, z - w, x + w, y, z + w, x - w, y, z + w);
       for (let k = 0; k < 4; k++) C.push(c[0], c[1], c[2], 255);
       if (prev >= 0) for (let k = 0; k < 4; k++) { const k2 = (k + 1) % 4; I.push(prev + k, prev + k2, nv + k2, prev + k, nv + k2, nv + k); }
@@ -8466,7 +8486,7 @@ function applyStory(i) {
 function renderLegend() {
   const ds = S.ds, out = [];
   if (fieldVisible()) { const V = VARS[S.field], [lo, hi] = varRange(S.field), d = V.dec > 1 ? 1 : V.dec;
-    out.push(`<div class="lg"><span class="k">${V.short}</span><span class="v">${fmt(lo, d)}</span><span class="bar" style="background:${rampCss(FIELD)}"></span><span class="v">${fmt(hi, d)} ${V.unit}</span></div>`);
+    out.push(`<div class="lg"><span class="k">${V.short}</span><span class="v">${fmt(lo, d)}</span><span class="bar" style="background:${rampCss(fieldRamp(S.field))}"></span><span class="v">${fmt(hi, d)} ${V.unit}</span></div>`);
     const info = S.surfInfo; if (info) out.push(`<div class="lg"><span class="k">iso ${+info.value.toFixed(3)} ${V.unit}</span><span class="v">${info.n >= 3 ? `z ${fmtInt(info.min)}–${fmtInt(info.max)} m, IDW from ${info.n} casts` : `${info.n} casts cross this value; need 3`}</span></div>`);
     if (S.showExt && ds.casts.some(s => s.prof.flag.includes(1))) out.push('<div class="lg"><span class="sw"></span><span class="v">extended, not measured</span></div>'); }
   if (visibleSlot('currents')) out.push(`<div class="lg"><span class="k">u,v</span><span class="v txt">arrow length ∝ speed, max ${fmt(S.curMax, 2)} m/s</span></div>`);
@@ -9250,6 +9270,9 @@ HUD.scaleMarkers = () => { if (!HUD.bioGroup) return; const s = Math.max(1, DIVE
 function onDiveEnter() {
   if (HUD.ds !== DIVE.ds || HUD.anKey !== DIVE.ds._anKey) { HUD.an = S.ds.casts.length ? analysisFor(S.ds) : null; HUD.ds = DIVE.ds; HUD.anKey = DIVE.ds._anKey; HUD.rel = null; if (DIVE.ready) HUD.buildScene(); }
   if (typeof DIVE.sitesEnter === 'function') DIVE.sitesEnter();
+  // first visit on this browser: the three-step panel (H reopens it)
+  let seen = true; try { seen = localStorage.getItem('selaras.diveIntro') === '1'; localStorage.setItem('selaras.diveIntro', '1'); } catch (e) { /* storage off: skip */ }
+  if (!seen && DIVE.ready) DIVE.toggleHelp(true);
 }
 function onDiveLeave() { if (typeof DIVE.sitesLeave === 'function') DIVE.sitesLeave(); }
 
@@ -9376,7 +9399,7 @@ DIVE.sitesUpdate = () => {
 function logVisit(s, km) {
   const r = DIVE.rov, v = SITES.visits.get(s), an = HUD.an;
   if (v && v.km <= km) return;
-  const b = an ? ANALYSIS.at(an, s.x, s.y) : null, rel = ANALYSIS.relate(r.d, b), w = HUD.lastWater || DIVE.waterAt(r.e, r.n, r.d);
+  const b = an ? ANALYSIS.at(an, s.x, s.y) : null, rel = ANALYSIS.relate(r.d, b), w = DIVE.waterAt(r.e, r.n, r.d);   // read now: the HUD's copy can be up to 120 ms old
   SITES.visits.set(s, {s, km, t: Date.now(), depth: r.d, floor: r.floor, b, rel, T: w.temperature_c, O: w.oxygen_umol_kg, order: v ? v.order : SITES.visits.size});
 }
 function renderCard(km) {
@@ -9418,7 +9441,7 @@ function showDiveEnd() {
   const head = {site: 'Site', type: 'Type', closest_m: 'Closest (m)', rov_depth_m: 'ROV depth (m)', band_top_m: 'Band top (m)', band_base_m: 'Band base (m)', pm_m: '± (m)', band_source: 'Band from', rov_vs_band: 'ROV vs band', records_vs_band: 'Records vs band', temperature_c: 'T at ROV (°C)', temperature_source: 'T from'};
   const show = Object.keys(head);
   $('#dive-end-body').innerHTML = `<p class="src">${plural(rows.length, 'site')} visited. The band comes from Analysis with its current parameters; the water values are what the HUD showed at the closest approach.</p>
-    <div class="scroll"><table class="ro an" id="dive-end-table"><thead><tr>${show.map(c => `<th scope="col"${/_m$|_c$/.test(c) ? ' class="n"' : ''}>${head[c]}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${show.map(c => c === 'rov_vs_band' ? `<td>${r[c] ? relTag(r[c]) : '<span class="nd">–</span>'}</td>` : `<td${/_m$|_c$/.test(c) ? ' class="n"' : ''}>${r[c] === null || r[c] === '' ? '–' : esc(String(r[c]))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    <div class="scroll"><table class="ro an" id="dive-end-table"><thead><tr>${show.map(c => `<th scope="col"${/_m$|_c$/.test(c) ? ' class="n"' : ''}>${head[c]}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${show.map(c => c === 'rov_vs_band' ? `<td>${r[c] ? relTag(r[c]) : '<span class="nd">–</span>'}</td>` : `<td${/_m$|_c$/.test(c) ? ' class="n"' : ''}>${r[c] === null || r[c] === '' ? '–' : c === 'temperature_c' ? fmt(r[c], 2) : esc(String(r[c]))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   const d = $('#dlg-dive-end'); if (!d.open) d.showModal();
 }
 

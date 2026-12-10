@@ -90,20 +90,25 @@
   <div id="dive-help" class="dive-help" hidden role="dialog" aria-labelledby="dh-t">
     <div class="dh-in">
       <h2 id="dh-t">Flying the ROV</h2>
-      <table class="keys"><tbody>
+      <ol class="dh-steps">
+        <li><b>Move.</b> <kbd>↑</kbd> <kbd>↓</kbd> or <kbd>W</kbd> <kbd>S</kbd> drive, <kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd> turn, <kbd>Q</kbd> <kbd>E</kbd> rise and sink. Scroll changes the speed.</li>
+        <li><b>Read the water.</b> The left panels say what the water is at the ROV and where each number comes from: a cast within 500 m, or interpolated from the nearest three.</li>
+        <li><b>Visit sites.</b> <kbd>Tab</kbd> picks a dive, cast or biology site, <kbd>G</kbd> flies there and <kbd>Enter</kbd> opens what was measured. <kbd>O</kbd> returns to Overview with a table of every site you visited.</li>
+      </ol>
+      <table class="keys"><caption>Every key</caption><tbody>
         <tr><th scope="row"><kbd>↑</kbd> <kbd>W</kbd> / <kbd>↓</kbd> <kbd>S</kbd></th><td>Forward / back</td></tr>
         <tr><th scope="row"><kbd>←</kbd> <kbd>A</kbd> / <kbd>→</kbd> <kbd>D</kbd></th><td>Turn left / right</td></tr>
         <tr><th scope="row"><kbd>Q</kbd> <kbd>PgUp</kbd> / <kbd>E</kbd> <kbd>PgDn</kbd></th><td>Up / down</td></tr>
-        <tr><th scope="row"><kbd>Shift</kbd> · <kbd>Space</kbd></th><td>Boost · stop</td></tr>
-        <tr><th scope="row">Scroll</th><td>Speed: precise ≈ 1 m/s, survey ≈ 25 m/s, transit ≈ 1 km/s</td></tr>
-        <tr><th scope="row"><kbd>Tab</kbd> / <kbd>Shift</kbd> <kbd>Tab</kbd></th><td>Next / previous dive site</td></tr>
-        <tr><th scope="row"><kbd>G</kbd> · <kbd>F</kbd></th><td>Autopilot to the chosen site · follow the dive track</td></tr>
-        <tr><th scope="row"><kbd>Enter</kbd></th><td>Open the nearest record</td></tr>
-        <tr><th scope="row"><kbd>L</kbd> · <kbd>M</kbd> · <kbd>H</kbd></th><td>Lights · mini-map · this list</td></tr>
-        <tr><th scope="row"><kbd>O</kbd> · <kbd>Esc</kbd></th><td>Overview (Esc closes a card first)</td></tr>
+        <tr><th scope="row"><kbd>Shift</kbd>, <kbd>Space</kbd></th><td>Boost, stop</td></tr>
+        <tr><th scope="row">Scroll</th><td>Speed: precise about 1 m/s, survey about 25 m/s, transit about 1 km/s</td></tr>
+        <tr><th scope="row"><kbd>Tab</kbd> / <kbd>Shift</kbd> <kbd>Tab</kbd></th><td>Next / previous site</td></tr>
+        <tr><th scope="row"><kbd>G</kbd>, <kbd>F</kbd></th><td>Autopilot to the site, follow the dive track</td></tr>
+        <tr><th scope="row"><kbd>Enter</kbd></th><td>Open the site within 300 m</td></tr>
+        <tr><th scope="row"><kbd>L</kbd>, <kbd>M</kbd>, <kbd>H</kbd></th><td>Lights, mini-map, this panel</td></tr>
+        <tr><th scope="row"><kbd>O</kbd>, <kbd>Esc</kbd></th><td>Overview (Esc closes a card or the autopilot first)</td></tr>
         <tr><th scope="row">Drag</th><td>Look around (double-click to reset)</td></tr>
       </tbody></table>
-      <p class="t-dim">On a touch screen use the buttons at the bottom; a keyboard is recommended.</p>
+      <p class="t-dim">On a touch screen, hold the arrow buttons at the bottom. A keyboard is recommended.</p>
       <button type="button" class="btn" id="dive-help-close">Close</button>
     </div>
   </div>

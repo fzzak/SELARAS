@@ -140,7 +140,7 @@ function applyStory(i) {
 function renderLegend() {
   const ds = S.ds, out = [];
   if (fieldVisible()) { const V = VARS[S.field], [lo, hi] = varRange(S.field), d = V.dec > 1 ? 1 : V.dec;
-    out.push(`<div class="lg"><span class="k">${V.short}</span><span class="v">${fmt(lo, d)}</span><span class="bar" style="background:${rampCss(FIELD)}"></span><span class="v">${fmt(hi, d)} ${V.unit}</span></div>`);
+    out.push(`<div class="lg"><span class="k">${V.short}</span><span class="v">${fmt(lo, d)}</span><span class="bar" style="background:${rampCss(fieldRamp(S.field))}"></span><span class="v">${fmt(hi, d)} ${V.unit}</span></div>`);
     const info = S.surfInfo; if (info) out.push(`<div class="lg"><span class="k">iso ${+info.value.toFixed(3)} ${V.unit}</span><span class="v">${info.n >= 3 ? `z ${fmtInt(info.min)}–${fmtInt(info.max)} m, IDW from ${info.n} casts` : `${info.n} casts cross this value; need 3`}</span></div>`);
     if (S.showExt && ds.casts.some(s => s.prof.flag.includes(1))) out.push('<div class="lg"><span class="sw"></span><span class="v">extended, not measured</span></div>'); }
   if (visibleSlot('currents')) out.push(`<div class="lg"><span class="k">u,v</span><span class="v txt">arrow length ∝ speed, max ${fmt(S.curMax, 2)} m/s</span></div>`);

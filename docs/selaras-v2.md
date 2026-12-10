@@ -153,14 +153,18 @@ Colour carries meaning only. Chrome stays neutral graphite.
 | Turbidity (Turb) | cmocean *turbid*: `#e9f6ab #d3c671 #bf9747 #a1692b #7a4425 #50291c #221e1b` (reversed) |
 | Seafloor | hillshaded bathymetric ramp `#2b3a42 #3f5560 #5d7480 #8a9ca3 #c2c8c4`, land `#5b5a4f` |
 | Water | depth tint `#14303d` (0 m) → `#071219` (≥ 1000 m) |
-| **Boundary band** (reserved) | `#e07fb5` — sheet, contact line, HUD strip, chart band, nowhere else |
-| Biology above / inside / below | `#56b4e9` ▲ / `#e07fb5` ◆ / `#f0e442` ▼ (always with shape and word) |
+| **Boundary band** (reserved) | `#f08cc0` — sheet, contact line, HUD strip, chart band, nowhere else |
+| Biology above / inside / below | `#5aa9f0` ▲ / `#f08cc0` ◆ / `#f0e442` ▼ (always with shape and word) |
 | Slot identity | seafloor `#a39a8c`, physics `#e8c547`, chemistry `#45b5a6`, currents `#8fa3bf`, biology `#8fd16a`, stations `#c9ced3` |
 | Brand | DIMIDIATUS plate, SELARAS wordmark, orange bar `#c4501a` (nowhere else) |
 
 The cmocean stops are sampled at 7 evenly spaced points (Thyng et al. 2016); "reversed" ramps keep
-dark = low against the dark UI. The colour-blind check (`source/tests/colour_check.mjs`, Machado
-et al. 2009 simulation, CIEDE2000) is recorded in the step (h) commit and in the final report.
+dark = low against the dark UI; the darkest 12 % of each ramp is skipped so low values still read.
+The colour check (`source/tests/colours.test.mjs`) simulates protan, deutan and tritan vision (Machado
+et al. 2009, severity 1) and requires every above / inside / below pair to stay >= 20 ΔE (CIELAB);
+the worst pair is protan above vs inside at 21.9. It also requires each colour and the HUD text to be
+>= 4.5:1 on the HUD backing over the brightest scene colour, and the boundary colour to be >= 25 ΔE from
+every slot colour.
 
 ## 5. Deliberately left out
 

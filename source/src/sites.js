@@ -121,7 +121,7 @@ DIVE.sitesUpdate = () => {
 function logVisit(s, km) {
   const r = DIVE.rov, v = SITES.visits.get(s), an = HUD.an;
   if (v && v.km <= km) return;
-  const b = an ? ANALYSIS.at(an, s.x, s.y) : null, rel = ANALYSIS.relate(r.d, b), w = HUD.lastWater || DIVE.waterAt(r.e, r.n, r.d);
+  const b = an ? ANALYSIS.at(an, s.x, s.y) : null, rel = ANALYSIS.relate(r.d, b), w = DIVE.waterAt(r.e, r.n, r.d);   // read now: the HUD's copy can be up to 120 ms old
   SITES.visits.set(s, {s, km, t: Date.now(), depth: r.d, floor: r.floor, b, rel, T: w.temperature_c, O: w.oxygen_umol_kg, order: v ? v.order : SITES.visits.size});
 }
 function renderCard(km) {
@@ -163,7 +163,7 @@ function showDiveEnd() {
   const head = {site: 'Site', type: 'Type', closest_m: 'Closest (m)', rov_depth_m: 'ROV depth (m)', band_top_m: 'Band top (m)', band_base_m: 'Band base (m)', pm_m: '± (m)', band_source: 'Band from', rov_vs_band: 'ROV vs band', records_vs_band: 'Records vs band', temperature_c: 'T at ROV (°C)', temperature_source: 'T from'};
   const show = Object.keys(head);
   $('#dive-end-body').innerHTML = `<p class="src">${plural(rows.length, 'site')} visited. The band comes from Analysis with its current parameters; the water values are what the HUD showed at the closest approach.</p>
-    <div class="scroll"><table class="ro an" id="dive-end-table"><thead><tr>${show.map(c => `<th scope="col"${/_m$|_c$/.test(c) ? ' class="n"' : ''}>${head[c]}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${show.map(c => c === 'rov_vs_band' ? `<td>${r[c] ? relTag(r[c]) : '<span class="nd">–</span>'}</td>` : `<td${/_m$|_c$/.test(c) ? ' class="n"' : ''}>${r[c] === null || r[c] === '' ? '–' : esc(String(r[c]))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    <div class="scroll"><table class="ro an" id="dive-end-table"><thead><tr>${show.map(c => `<th scope="col"${/_m$|_c$/.test(c) ? ' class="n"' : ''}>${head[c]}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${show.map(c => c === 'rov_vs_band' ? `<td>${r[c] ? relTag(r[c]) : '<span class="nd">–</span>'}</td>` : `<td${/_m$|_c$/.test(c) ? ' class="n"' : ''}>${r[c] === null || r[c] === '' ? '–' : c === 'temperature_c' ? fmt(r[c], 2) : esc(String(r[c]))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   const d = $('#dlg-dive-end'); if (!d.open) d.showModal();
 }
 
