@@ -45,6 +45,7 @@ const fullDepth = ds => Math.ceil(ds.maxDepth / 10) * 10;          // the view a
 function defaultIso(v) { const [lo, hi] = varRange(v); if (v === 'temperature_c' && lo < 19.5 && hi > 20.5) return 20; const step = niceStep(hi - lo, 20); return Math.round((lo + hi) / 2 / step) * step; }
 function availFields() { return S.ds.varsPresent.filter(v => visibleSlot(VARS[v].slot)); }
 function setDataset(entry) {
+  showStart(false);
   S.cur = entry; const ds = S.ds = entry.ds; S.k = 1 / Math.max(ds.halfX, ds.halfY);
   for (const s of SLOTS) S.show[s.id] = ds.slots[s.id].has;
   S.field = ds.varsPresent[0] || 'temperature_c'; S.iso = {on: false, value: defaultIso(S.field)};
@@ -59,7 +60,7 @@ function refreshScene() { rebuildScene(); renderLegend(); renderDetail(); }
 function renderMenu() {
   const when = e => { const t = +String(e.key).split(':').pop(); if (!t) return ''; const d = new Date(t); return ` (loaded ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')})`; };
   const grp = (label, list) => list.length ? `<optgroup label="${label}">${list.map(e => `<option value="${esc(e.key)}">${esc(e.ds.name)}${e.builtin ? '' : when(e)}</option>`).join('')}</optgroup>` : '';
-  $('#ds-select').innerHTML = grp('Built in', S.entries.filter(e => e.builtin)) + grp('Loaded in this browser', S.entries.filter(e => !e.builtin));
+  $('#ds-select').innerHTML = grp('Example', S.entries.filter(e => e.builtin)) + grp('Loaded in this browser', S.entries.filter(e => !e.builtin));
   if (S.cur) $('#ds-select').value = S.cur.key;
 }
 function renderInfo() {
@@ -380,11 +381,11 @@ function exampleZip(builtin) { const key = builtin.null_island_test ? 'null_isla
 
 /* ---------- start ------------------------------------------------------------------- */
 async function init() {
-  const builtin = JSON.parse($('#builtin').textContent);
-  for (const key of Object.keys(builtin)) { const {ds, report} = buildDataset(new Map(Object.entries(builtin[key])), key); if (ds) S.entries.push({key: 'builtin:' + key, builtin: true, ds, report}); }
-  initScene(); renderMenu(); renderFormat(); setDataset(S.entries[0]);
-  if (SELARAS_SITE) { $('#example-dl').innerHTML = '<p class="na"><button type="button" class="btn" id="btn-example">Example .zip</button> synthetic, all six slots filled</p>';
-    $('#btn-example').addEventListener('click', () => { const {key, blob} = exampleZip(builtin), a = document.createElement('a'), url = URL.createObjectURL(blob); a.href = url; a.download = key + '.zip'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000); }); }
+  const builtin = S.examples = JSON.parse($('#builtin').textContent);   // example folders: opened on request only; the app ships empty
+  initScene(); renderMenu(); renderFormat(); renderStartReads(); showStart(true);
+  $('#btn-example').addEventListener('click', openExample);
+  if (SELARAS_SITE) { $('#example-dl').innerHTML = '<p class="na"><button type="button" class="btn" id="btn-example-zip">Example .zip</button> synthetic, all six slots filled</p>';
+    $('#btn-example-zip').addEventListener('click', () => { const {key, blob} = exampleZip(builtin), a = document.createElement('a'), url = URL.createObjectURL(blob); a.href = url; a.download = key + '.zip'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000); }); }
   $('#ds-select').addEventListener('change', e => { const en = S.entries.find(x => x.key === e.target.value); if (en) setDataset(en); });
   for (const ev of ['change', 'click']) { $('#slot-list').addEventListener(ev, e => keepFocus(() => onSlotInput(e))); $('#tools').addEventListener(ev, e => keepFocus(() => onTools(e))); }
   $('#view-select').addEventListener('change', e => applyStory(+e.target.value));
@@ -401,6 +402,14 @@ async function init() {
   $('#link-format').addEventListener('click', e => { e.preventDefault(); dl.close(); df.showModal(); });
   for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', () => b.closest('dialog').close());
   for (const d of [dl, df]) d.addEventListener('click', e => { if (e.target === d) d.close(); });
+  const fromPicker = (fs, folder) => { if (!fs.length) return; renderSaved(); if (!dl.open) dl.showModal(); takeFiles(fs.map(f => ({path: f.webkitRelativePath || f.name, file: f})), folder); };
+  $('#start-folder').addEventListener('change', e => { const fs = [...e.target.files]; fromPicker(fs, fs.length ? (fs[0].webkitRelativePath || '').split('/')[0] : ''); e.target.value = ''; });
+  $('#start-files').addEventListener('change', e => { fromPicker([...e.target.files], ''); e.target.value = ''; });
+  const sz = $('#start-drop');
+  for (const ev of ['dragenter', 'dragover']) sz.addEventListener(ev, e => { e.preventDefault(); sz.classList.add('over'); });
+  for (const ev of ['dragleave', 'drop']) sz.addEventListener(ev, e => { e.preventDefault(); sz.classList.remove('over'); });
+  sz.addEventListener('drop', async e => { const {list, name} = await entriesFromDrop([...e.dataTransfer.items]); if (list.length) { renderSaved(); dl.showModal(); takeFiles(list, name); } });
+  $('#start-saved').addEventListener('click', e => { const o = e.target.closest('[data-open]'); if (o) { const en = S.entries.find(x => x.key === o.dataset.open); if (en) setDataset(en); } });
   $('#pick-folder').addEventListener('change', e => { const fs = [...e.target.files]; if (fs.length) takeFiles(fs.map(f => ({path: f.webkitRelativePath || f.name, file: f})), (fs[0].webkitRelativePath || '').split('/')[0]); e.target.value = ''; });
   $('#pick-files').addEventListener('change', e => { const fs = [...e.target.files]; if (fs.length) takeFiles(fs.map(f => ({path: f.name, file: f})), ''); e.target.value = ''; });
   const dz = $('#drop');
@@ -410,13 +419,28 @@ async function init() {
   $('#btn-open').addEventListener('click', openLoaded);
   $('#saved').addEventListener('click', e => { const o = e.target.closest('[data-open]'), d = e.target.closest('[data-del]');
     if (o) { const en = S.entries.find(x => x.key === o.dataset.open); if (en) { setDataset(en); dl.close(); } }
-    if (d) { const key = d.dataset.del; S.entries = S.entries.filter(x => x.key !== key); idbDel(key); if (S.cur.key === key) setDataset(S.entries[0]); renderMenu(); renderSaved(); } });
+    if (d) { const key = d.dataset.del; S.entries = S.entries.filter(x => x.key !== key); idbDel(key); if (S.cur && S.cur.key === key) { if (S.entries[0]) setDataset(S.entries[0]); else { S.cur = null; S.ds = null; dl.close(); showStart(true); } } renderMenu(); renderSaved(); } });
   $('#format-body').addEventListener('click', async e => { const b = e.target.closest('[data-copy]'); if (!b) return; const el = document.getElementById(b.dataset.copy);
     try { await navigator.clipboard.writeText(el.textContent); b.textContent = 'Copied'; } catch (err) { const r = document.createRange(); r.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = 'Selected: press Ctrl+C'; }
     setTimeout(() => { b.textContent = 'Copy header row'; }, 2200); });
   // locations saved earlier in this browser
   const saved = await idbAll();
   for (const rec of saved.sort((a, b) => a.savedAt - b.savedAt)) { try { const {ds, report} = buildDataset(new Map(Object.entries(rec.files)), rec.name); if (ds) S.entries.push({key: rec.key, builtin: false, ds, report, saved: true}); } catch (e) { /* skip a record that no longer parses */ } }
-  if (saved.length) renderMenu();
+  if (saved.length) { renderMenu(); renderStartSaved(); }
+}
+/* ---------- empty start ---------------------------------------------------------------- */
+function showStart(on) { $('#start').hidden = !on; $('.app').hidden = on; document.body.classList.toggle('is-start', on); if (on) renderStartSaved(); }
+function openExample() {
+  const key = Object.keys(S.examples)[0], k = 'builtin:' + key; let en = S.entries.find(x => x.key === k);
+  if (!en) { const {ds, report} = buildDataset(new Map(Object.entries(S.examples[key])), key); if (!ds) return; en = {key: k, builtin: true, ds, report}; S.entries.unshift(en); renderMenu(); }
+  setDataset(en);
+}
+function renderStartSaved() {
+  const mine = S.entries.filter(e => !e.builtin);
+  $('#start-saved').innerHTML = mine.length ? `<h2>Loaded in this browser</h2><ul class="saved-list">${mine.map(e => `<li><span>${esc(e.ds.name)}</span><button type="button" class="btn sm" data-open="${esc(e.key)}">Open</button></li>`).join('')}</ul>` : '';
+}
+function renderStartReads() {
+  const rows = typeof READER_LIST !== 'undefined' ? READER_LIST : [['Every slot', 'A folder in format 1 (Format spec)', ''], ['Profiles', 'Sea-Bird .cnv', '']];
+  $('#start-reads').innerHTML = `<table class="reads"><thead><tr><th>Slot</th><th>Read</th><th>Recognised, not read</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join('')}</tbody></table><p class="t-dim">Photos and videos in the folder are skipped without being opened.</p>`;
 }
 init();

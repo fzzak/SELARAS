@@ -2,3 +2,35 @@
 *.cnv
 *_restricted/
 palau*/
+Palau*/
+OXR*/
+
+# Raw cruise formats are only allowed as synthetic fixtures under source/tests/fixtures/
+*.tif
+*.tiff
+*.tfw
+*.prj
+*.shp
+*.shx
+*.dbf
+*.kml
+*.kmz
+*.btl
+*.edf
+*.rsk
+*.grd
+*.sd
+*.statgrid
+*_data.txt
+*_metadata.txt
+*sealog*
+*Sealog*
+!source/tests/fixtures/**
+
+# The OceanX ROV model stays local until its licence for a public repository is confirmed
+source/assets/*.glb
+
+# build output and local tooling
+dist/
+node_modules/
+__pycache__/

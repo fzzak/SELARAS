@@ -28,7 +28,24 @@
     <button type="button" class="btn" id="btn-format">Format spec</button>
   </div>
 </header>
-<main class="app">
+<section id="start" class="start" aria-labelledby="start-t" hidden>
+  <div class="start-in">
+    <h1 id="start-t">Open a cruise folder</h1>
+    <p class="lead">Drop a whole cruise folder, a few instrument files or a .zip. SELARAS reads them on this computer; nothing is uploaded, and media files are skipped without being opened.</p>
+    <div id="start-drop" class="dropzone">
+      <div class="picks">
+        <span class="btn filebtn">Folder…<input type="file" id="start-folder" webkitdirectory multiple aria-label="Choose a folder"></span>
+        <span class="btn filebtn">Files / .zip…<input type="file" id="start-files" multiple aria-label="Choose files or a zip"></span>
+      </div>
+      <span class="na">or drop them here</span>
+    </div>
+    <p class="start-ex"><button type="button" class="btn go" id="btn-example">Open example</button> <span class="t-dim">Null Island: a synthetic location, generated numbers for testing the app.</span></p>
+    <div id="start-saved"></div>
+    <h2>What SELARAS reads</h2>
+    <div id="start-reads"></div>
+  </div>
+</section>
+<main class="app" hidden>
   <aside class="slots" aria-label="Location and locked data list">
     <div id="ds-info"></div>
     <h2>Slots <span title="Input format version this app reads">fmt 1</span></h2>
@@ -85,6 +102,10 @@
 </dialog>
 
 <script type="application/json" id="builtin">/*DATA*/</script>
+<script type="application/octet-stream" id="rov-glb">/*ROV*/</script>
+<script>
+/*VENDOR*/
+</script>
 <script>
 const SELARAS_SITE = /*SITE*/false;
 /*JS*/

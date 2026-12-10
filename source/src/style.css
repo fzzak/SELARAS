@@ -206,3 +206,19 @@ dialog::backdrop { background: rgba(5, 6, 8, .7); }
   .chk input, .slot input[type=checkbox] { width: 20px; height: 20px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* ---- empty start (the app ships with no location) ---- */
+.app[hidden], .start[hidden] { display: none !important; }
+.is-start .top-actions .view, .is-start .top-actions .dsel { display: none; }
+.start { flex: 1; min-height: 0; overflow: auto; }
+.start-in { max-width: 880px; margin: 0 auto; padding: 40px 24px 64px; display: grid; gap: 14px; }
+.start h1 { font-size: 22px; font-weight: 600; color: var(--ink); }
+.start .lead { color: var(--ink-2); max-width: 70ch; font-size: 13.5px; }
+.start h2 { font-size: 13px; color: var(--ink-2); font-weight: 500; margin-top: 12px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+.dropzone { border: 1px dashed var(--line-2); border-radius: var(--r); padding: 28px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; background: var(--well); }
+.dropzone.over { border-color: var(--ink); }
+.dropzone .picks { display: flex; gap: 6px; }
+.start-ex { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.saved-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; } .saved-list li { display: flex; gap: 10px; align-items: center; } .saved-list span { min-width: 18ch; }
+table.reads { width: 100%; } table.reads th { text-align: left; color: var(--ink-3); font-weight: 500; padding: 4px 8px 4px 0; border-bottom: 1px solid var(--line); }
+table.reads td { padding: 5px 8px 5px 0; border-bottom: 1px solid var(--line); color: var(--ink-2); vertical-align: top; } table.reads td:first-child { color: var(--ink); white-space: nowrap; }
