@@ -24,6 +24,7 @@
   <div class="top-actions">
     <label class="view" for="view-select"><span class="k">View</span><select id="view-select"></select></label>
     <label class="dsel" for="ds-select">Dataset <select id="ds-select"></select></label>
+    <button type="button" class="btn" id="btn-dive" aria-pressed="false">Dive</button>
     <button type="button" class="btn" id="btn-analysis">Analysis</button>
     <button type="button" class="btn" id="btn-load">Open…</button>
     <button type="button" class="btn" id="btn-format">Format spec</button>
@@ -80,6 +81,33 @@
   </aside>
 </main>
 
+<section id="dive" class="dive" tabindex="-1" hidden aria-label="Dive: fly an ROV over the seafloor. Arrow keys or W A S D move, Q and E change depth, O returns to Overview, H lists every key.">
+  <canvas id="dive-gl"></canvas>
+  <p id="dive-msg" class="dive-msg" hidden></p>
+  <div id="hud" class="hud"></div>
+  <canvas id="minimap" class="minimap" width="220" height="220" hidden aria-label="Mini-map: seafloor from above, the ROV and dive sites"></canvas>
+  <p id="dive-debug" class="dive-debug" hidden></p>
+  <div id="dive-help" class="dive-help" hidden role="dialog" aria-labelledby="dh-t">
+    <div class="dh-in">
+      <h2 id="dh-t">Flying the ROV</h2>
+      <table class="keys"><tbody>
+        <tr><th scope="row"><kbd>↑</kbd> <kbd>W</kbd> / <kbd>↓</kbd> <kbd>S</kbd></th><td>Forward / back</td></tr>
+        <tr><th scope="row"><kbd>←</kbd> <kbd>A</kbd> / <kbd>→</kbd> <kbd>D</kbd></th><td>Turn left / right</td></tr>
+        <tr><th scope="row"><kbd>Q</kbd> <kbd>PgUp</kbd> / <kbd>E</kbd> <kbd>PgDn</kbd></th><td>Up / down</td></tr>
+        <tr><th scope="row"><kbd>Shift</kbd> · <kbd>Space</kbd></th><td>Boost · stop</td></tr>
+        <tr><th scope="row">Scroll</th><td>Speed: precise ≈ 1 m/s, survey ≈ 25 m/s, transit ≈ 1 km/s</td></tr>
+        <tr><th scope="row"><kbd>Tab</kbd> / <kbd>Shift</kbd> <kbd>Tab</kbd></th><td>Next / previous dive site</td></tr>
+        <tr><th scope="row"><kbd>G</kbd> · <kbd>F</kbd></th><td>Autopilot to the chosen site · follow the dive track</td></tr>
+        <tr><th scope="row"><kbd>Enter</kbd></th><td>Open the nearest record</td></tr>
+        <tr><th scope="row"><kbd>L</kbd> · <kbd>M</kbd> · <kbd>H</kbd></th><td>Lights · mini-map · this list</td></tr>
+        <tr><th scope="row"><kbd>O</kbd> · <kbd>Esc</kbd></th><td>Overview (Esc closes a card first)</td></tr>
+        <tr><th scope="row">Drag</th><td>Look around (double-click to reset)</td></tr>
+      </tbody></table>
+      <p class="t-dim">On a touch screen use the buttons at the bottom; a keyboard is recommended.</p>
+      <button type="button" class="btn" id="dive-help-close">Close</button>
+    </div>
+  </div>
+</section>
 <dialog id="dlg-load" aria-labelledby="dl-t">
   <div class="dlg-head"><h2 id="dl-t">Open dataset</h2><button type="button" class="btn" data-close>Close</button></div>
   <div class="dlg-body">
