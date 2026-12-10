@@ -49,7 +49,7 @@ function setDataset(entry) {
   S.cur = entry; const ds = S.ds = entry.ds; S.k = 1 / Math.max(ds.halfX, ds.halfY);
   for (const s of SLOTS) S.show[s.id] = ds.slots[s.id].has;
   S.field = ds.varsPresent[0] || 'temperature_c'; S.iso = {on: false, value: defaultIso(S.field)};
-  S.win = fullDepth(ds); S.showExt = false; S.vscale = 'sqrt'; S.floorColor = 'depth'; S.track = true; S.labels = ds.stations.length <= 14; S.story = -1; S.hover = null; S.hoverDepth = null;
+  S.win = fullDepth(ds); S.showExt = false; S.vscale = 'sqrt'; S.floorColor = 'depth'; S.track = true; S.showBound = true; S.labels = ds.stations.length <= 14; S.story = -1; S.hover = null; S.hoverDepth = null;
   clearSelection(); const first = ds.casts[0] || ds.stations[0]; if (first) { S.sel[0] = first.id; S.selOrder = [first.id]; }
   if (R) resetCamera();
   $('#ds-select').value = entry.key; renderAll();
@@ -78,6 +78,7 @@ function renderSlots() {
     const st = ds.slots[sl.id], src = st.has ? st.source || 'No source in dataset.json' : st.note || `No ${sl.files[0]}`;
     let ctl = '';
     if (st.has && sl.id === 'seafloor') ctl = `<div class="sub"><span class="k">Shade</span><div class="seg" role="group" aria-label="Seafloor shading">${[['depth', 'z'], ['slope', 'slope']].map(([k, l]) => `<button type="button" data-act="floor" data-v="${k}" aria-pressed="${S.floorColor === k}"${S.show.seafloor ? '' : ' disabled title="Seafloor is hidden"'}>${l}</button>`).join('')}</div></div>`;
+    if (st.has && sl.id === 'physics' && ds.casts.length) ctl = `<div class="sub"><label class="chk"><input type="checkbox" data-act="bound" ${S.showBound ? 'checked' : ''}>thermocline band and contact line</label></div>`;
     if (st.has && sl.id === 'stations') ctl = `<div class="sub"><label class="chk"><input type="checkbox" data-act="track" ${S.track ? 'checked' : ''} ${ds.track.length ? '' : 'disabled'}>track</label><label class="chk"><input type="checkbox" data-act="labels" ${S.labels ? 'checked' : ''}>all labels</label></div>`;
     return `<li class="slot${st.has ? '' : ' off'}" title="${esc(src + (st.has && st.note ? '\n' + st.note : ''))}">
       <label class="row"><input type="checkbox" data-act="show" data-slot="${sl.id}" ${S.show[sl.id] ? 'checked' : ''} ${st.has ? '' : 'disabled'} aria-label="Show ${sl.name}">
@@ -92,6 +93,7 @@ function onSlotInput(e) {
   if (act === 'show') { S.show[t.dataset.slot] = t.checked; if (t.dataset.slot === 'seafloor') renderSlots(); const f = availFields(); if (f.length && !f.includes(S.field)) { S.field = f[0]; S.iso.value = defaultIso(S.field); } renderTools(); refreshScene(); }
   else if (act === 'floor') { S.floorColor = t.dataset.v; renderSlots(); buildFloor(); requestDraw(); renderLegend(); }
   else if (act === 'track') { S.track = t.checked; requestDraw(); }
+  else if (act === 'bound') { S.showBound = t.checked; buildBoundary(); requestDraw(); }
   else if (act === 'labels') { S.labels = t.checked; requestDraw(); }
   if (S.story >= 0 && act === 'show') { S.story = -1; renderStories(); }
 }
@@ -497,8 +499,8 @@ function initAnalysis() {
   $('#btn-analysis').addEventListener('click', () => { d.showModal(); renderAnalysis(); });
   d.addEventListener('click', e => { if (e.target === d) d.close(); });
   f.addEventListener('change', e => { const el = e.target, v = +el.value; if (!el.name || !Number.isFinite(v) || !el.checkValidity()) { el.reportValidity && el.reportValidity(); return; }
-    if (el.name === 'bandPct') S.anParams.bandFrac = v / 100; else S.anParams[el.name] = v; renderAnalysis(); });
-  $('#an-reset').addEventListener('click', () => { S.anParams = {...ANALYSIS.DEFAULTS}; renderAnalysis(); });
+    if (el.name === 'bandPct') S.anParams.bandFrac = v / 100; else S.anParams[el.name] = v; renderAnalysis(); if (typeof buildBoundary === 'function') { buildBoundary(); requestDraw(); } });
+  $('#an-reset').addEventListener('click', () => { S.anParams = {...ANALYSIS.DEFAULTS}; renderAnalysis(); if (typeof buildBoundary === 'function') { buildBoundary(); requestDraw(); } });
   $('#an-body').addEventListener('click', async e => { const b = e.target.closest('[data-csv]'); if (!b) return; const t = ANALYSIS.tables(analysisFor(S.ds)).find(x => x.id === b.dataset.csv), csv = ANALYSIS.csv(t);
     try { await navigator.clipboard.writeText(csv); b.textContent = 'Copied'; } catch (err) { const ta = document.createElement('textarea'); ta.value = csv; ta.className = 'an-copy'; b.after(ta); ta.select(); b.textContent = 'Selected: press Ctrl+C'; }
     setTimeout(() => { b.textContent = 'Copy as CSV'; }, 2200); });

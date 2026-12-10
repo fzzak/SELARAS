@@ -266,7 +266,7 @@ body.is-dive .top-actions .view { display: none; }
 .dive:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 .dive-msg { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); background: var(--hud); color: var(--ink); padding: 10px 14px; border-radius: var(--r); border: 1px solid var(--hud-line); max-width: 46ch; }
 .dive-debug { position: absolute; left: 12px; bottom: 12px; background: var(--hud); color: var(--ink); font: 11px var(--font-mono); padding: 4px 8px; border-radius: var(--r); }
-.minimap { position: absolute; right: 12px; bottom: 12px; width: 220px; height: 220px; background: var(--hud); border: 1px solid var(--hud-line); border-radius: var(--r); }
+.minimap { position: absolute; right: 230px; bottom: 10px; width: 220px; height: 220px; background: var(--hud); border: 1px solid var(--hud-line); border-radius: var(--r); }
 .dive-help { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(4, 6, 8, .55); }
 .dive-help[hidden] { display: none; }
 .dh-in { background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--r); padding: 16px 18px; display: grid; gap: 10px; max-width: 560px; }
@@ -309,3 +309,15 @@ kbd { font: 11px var(--font-mono); border: 1px solid var(--line-2); border-botto
 @media (pointer: coarse) { .hud-touch { display: grid; } }
 @media (max-height: 700px) { .hud-strip canvas { height: 240px; } }
 @media (prefers-reduced-motion: reduce) { .hud-note { transition: none; } }
+/* Dive sites, cards, end of dive */
+.hud-sites { width: 100%; box-sizing: border-box; } .hud-sites p { margin: 0 0 6px; }
+.site-btns { display: flex; flex-wrap: wrap; gap: 4px; }
+.site-list { margin: 6px 0 0; padding: 0 0 0 20px; max-height: 160px; overflow: auto; }
+.site-list li { margin: 1px 0; }
+.linkish { background: none; border: 0; padding: 0; color: var(--ink); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.linkish:focus-visible, .hud .btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.dive-card { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); width: min(460px, calc(100% - 700px)); min-width: 300px; display: grid; gap: 6px; justify-items: start; }
+.dive-card[hidden] { display: none; } .dive-card p { margin: 0; }
+table.card-t { border-collapse: collapse; } table.card-t th, table.card-t td { padding: 2px 12px 2px 0; text-align: left; font-weight: 400; vertical-align: top; }
+table.card-t th { color: var(--ink-2); } table.card-t td.n { font-family: var(--font-mono); text-align: right; }
+.minimap[hidden] { display: none; }

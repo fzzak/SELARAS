@@ -89,6 +89,8 @@ DIVE.hudUpdate = dt => {
   const c = DIVE.currentAt(r.e, r.n, r.d); HUD.cur = c;
   $('#hud-cur-t').innerHTML = c ? `Current ${fmt(c.speed, 2)} m/s toward ${String(Math.round((Math.atan2(c.u, c.v) * 180 / Math.PI + 360) % 360)).padStart(3, '0')}°<br><span class="src">nearest vector ${fmt(c.km, 1)} km, ${fmtInt(c.depth)} m${DIVE.drift ? '; pushing the ROV' : ''}</span>` : '<span class="nd">No current data here</span>';
   HUD.drawArrow(c, r.hdg); HUD.drawStrip();
+  // seen edge-on from inside the band the sheet would tint the whole view: fade it as the ROV nears its depth
+  const sheet = DIVE.three && DIVE.three.extra.getObjectByName('thermocline sheet'); if (sheet) { const z = HUD.bandHere ? HUD.bandHere.z : NaN; sheet.material.opacity = Number.isFinite(z) ? Math.max(0.15, Math.min(1, Math.abs(r.d - z) / 30)) : 1; }
   $('#hud-lights').setAttribute('aria-pressed', DIVE.lights);
 };
 HUD.drawTape = hdg => {

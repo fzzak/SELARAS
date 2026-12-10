@@ -140,7 +140,7 @@ function buildCurrents() {
   });
   if (R) R.setMesh('cur', {pos: P, col: C, idx: I});
 }
-function rebuildScene() { const empty = $('#scene-empty'); if (empty) empty.hidden = SLOTS.some(s => S.show[s.id]); buildFloor(); buildColumns(); buildSurfaces(); buildCurrents(); requestDraw(); }
+function rebuildScene() { const empty = $('#scene-empty'); if (empty) empty.hidden = SLOTS.some(s => S.show[s.id]); buildFloor(); buildColumns(); buildSurfaces(); buildCurrents(); if (typeof buildBoundary === 'function') buildBoundary(); requestDraw(); }
 
 /* ---------- 2D overlay: frame, track, markers, labels ------------------------------ */
 const SHAPE = {ctd: 'circle', rov: 'diamond', dive: 'diamond', xbt: 'triangle', edna: 'star', water: 'square', net: 'tridown', camera: 'cross', model: 'dot'};
@@ -191,6 +191,8 @@ function drawOverlay() {
     const stepLon = niceStep(g.lon1 - g.lon0, 4); for (let v = Math.ceil(g.lon0 / stepLon - 1e-6) * stepLon; v <= g.lon1 + 1e-9; v += stepLon) tick(P(sx(ds.X(v)), 0, zEdge), deg(fmtLon, v, stepLon), false);
     const stepLat = niceStep(g.lat1 - g.lat0, 4); for (let v = Math.ceil(g.lat0 / stepLat - 1e-6) * stepLat; v <= g.lat1 + 1e-9; v += stepLat) tick(P(xEdge, 0, sz(ds.Y(v))), deg(fmtLat, v, stepLat), true);
   }
+  // thermocline contact line (Analysis), drawn under the markers
+  if (typeof drawBoundary === 'function') drawBoundary(ctx, P);
   const picks = S.picks = [];
   // ship track
   if (visibleSlot('stations') && S.track && ds.track.length > 1) { ctx.beginPath(); let pen = false; for (const t of ds.track) { const p = P(sx(t.x), 0, sz(t.y)); if (!p[2]) { pen = false; continue; } ctx[pen ? 'lineTo' : 'moveTo'](p[0], p[1]); pen = true; } ctx.strokeStyle = alpha(INK, 0.35); ctx.lineWidth = 1; ctx.setLineDash([4, 3]); ctx.stroke(); ctx.setLineDash([]); }
