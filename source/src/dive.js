@@ -77,19 +77,47 @@ DIVE.procRov = () => {
   const cam = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), new THREE.MeshStandardMaterial({color: 0x0b0d10, roughness: 0.2, metalness: 0.6})); cam.position.set(0, 0.95, 1.45); grp.add(cam);
   grp.userData.lampZ = 1.5; grp.userData.lampY = 1.35; return grp;
 };
+/* A glTF ROV from bytes. Scaled to about 3 m long if its units are clearly not metres; RovLightEmission glows. */
+DIVE.parseRov = async (bin, flip = false) => {
+  const gltf = await new Promise((res, rej) => new THREE_EXTRA.GLTFLoader().parse(bin, '', res, rej));
+  // wrapped so the model can be turned around (its front is +z unless flipped) and the lamps found afterwards
+  const obj = new THREE.Group(); obj.add(gltf.scene); gltf.scene.rotation.y = flip ? Math.PI : 0; obj.userData.flip = flip; obj.updateMatrixWorld(true);
+  const size = new THREE.Box3().setFromObject(obj).getSize(new THREE.Vector3()), big = Math.max(size.x, size.y, size.z);
+  if (!(big > 0)) throw new Error('the model has no geometry');
+  if (big > 50 || big < 0.3) obj.scale.setScalar(3 / big);
+  let lampY = null;
+  obj.traverse(o => { if (o.isMesh && o.material && o.material.name === 'RovLightEmission') { o.material.emissive = new THREE.Color(0.6, 0.85, 1); o.material.emissiveIntensity = 3; o.material.toneMapped = false;
+    const bb = new THREE.Box3().setFromObject(o); lampY = (bb.min.y + bb.max.y) / 2; } });
+  const bb = new THREE.Box3().setFromObject(obj);
+  obj.userData.lampY = lampY !== null ? lampY : (bb.min.y + bb.max.y) / 2; obj.userData.lampZ = bb.max.z + 0.1;   // lamps light the water ahead of the frame, not the frame itself
+  return obj;
+};
+/* Which ROV: one the user picked on this computer (kept in this browser only), then one inlined by a private
+   --with-rov build, else the drawn one. The public page never contains a model. */
 DIVE.loadRov = async () => {
-  const el = document.getElementById('rov-glb'), b64 = el ? el.textContent.trim() : '';
-  // the build leaves only the placeholder comment when no asset is inlined
-  if (b64.length < 1000 || typeof THREE_EXTRA === 'undefined') return {obj: DIVE.procRov(), kind: 'procedural'};
-  try {
-    const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer;
-    const gltf = await new Promise((res, rej) => new THREE_EXTRA.GLTFLoader().parse(bin, '', res, rej));
-    const obj = gltf.scene; let lampY = 2.1, lampZ = 1.4;
-    obj.traverse(o => { if (o.isMesh && o.material && o.material.name === 'RovLightEmission') { o.material.emissive = new THREE.Color(0.6, 0.85, 1); o.material.emissiveIntensity = 3; o.material.toneMapped = false;
-      const bb = new THREE.Box3().setFromObject(o); lampY = (bb.min.y + bb.max.y) / 2; } });
-    lampZ = new THREE.Box3().setFromObject(obj).max.z + 0.1;                          // lamps light the water ahead of the frame, not the frame itself
-    obj.userData.lampY = lampY; obj.userData.lampZ = lampZ; obj.name = 'ROV (asset)'; return {obj, kind: 'asset'};
-  } catch (e) { return {obj: DIVE.procRov(), kind: 'procedural (asset failed to load: ' + e.message + ')'}; }
+  if (typeof THREE_EXTRA !== 'undefined') {
+    const local = await DIVE.rovStore.get();
+    if (local) { try { const obj = await DIVE.parseRov(local.bin, !!local.flip); obj.name = 'ROV (your model)'; return {obj, kind: 'local: ' + local.name}; } catch (e) { /* fall through to the others */ } }
+    const el = document.getElementById('rov-glb'), b64 = el ? el.textContent.trim() : '';
+    // the build leaves only the placeholder comment when no asset is inlined
+    if (b64.length >= 1000) { try { const obj = await DIVE.parseRov(Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer); obj.name = 'ROV (asset)'; return {obj, kind: 'asset'}; }
+      catch (e) { return {obj: DIVE.procRov(), kind: 'procedural (asset failed to load: ' + e.message + ')'}; } }
+  }
+  return {obj: DIVE.procRov(), kind: 'procedural'};
+};
+/* the picked model lives in its own IndexedDB database, apart from saved locations */
+DIVE.rovStore = {
+  db: () => new Promise(res => { try { const rq = indexedDB.open('selaras-rov', 1); rq.onupgradeneeded = () => rq.result.createObjectStore('rov'); rq.onsuccess = () => res(rq.result); rq.onerror = () => res(null); } catch (e) { res(null); } }),
+  get: async () => { const db = await DIVE.rovStore.db(); if (!db) return null; return new Promise(res => { try { const rq = db.transaction('rov').objectStore('rov').get('model'); rq.onsuccess = () => res(rq.result || null); rq.onerror = () => res(null); } catch (e) { res(null); } }); },
+  put: async rec => { const db = await DIVE.rovStore.db(); if (!db) return false; return new Promise(res => { try { const tx = db.transaction('rov', 'readwrite'); tx.objectStore('rov').put(rec, 'model'); tx.oncomplete = () => res(true); tx.onerror = () => res(false); } catch (e) { res(false); } }); },
+  clear: async () => { const db = await DIVE.rovStore.db(); if (!db) return; try { db.transaction('rov', 'readwrite').objectStore('rov').delete('model'); } catch (e) { /* nothing stored */ } },
+};
+/* put a different ROV into the running scene and move the lamps to its front */
+DIVE.swapRov = (obj, kind) => {
+  const T = DIVE.three; if (!T) return; T.rovG.remove(T.rov);
+  T.rov.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach(m => { for (const k in m) if (m[k] && m[k].isTexture) m[k].dispose(); m.dispose(); }); });
+  T.rovG.add(obj); T.rov = obj; T.rovKind = kind;
+  for (const sp of T.lamps) { sp.position.y = obj.userData.lampY; sp.position.z = obj.userData.lampZ; sp.target.position.y = obj.userData.lampY - 6; sp.target.position.z = obj.userData.lampZ + 20; }
 };
 
 /* ---------- scene setup ------------------------------------------------------------------- */
@@ -121,7 +149,12 @@ DIVE.init3 = async ds => {
 };
 
 /* ---------- entering and leaving ------------------------------------------------------------ */
-DIVE.resetRov = ds => { const r = DIVE.rov; Object.assign(r, {e: 0, n: 0, d: 0, hdg: 0, ve: 0, vn: 0, vd: 0, spd: 0}); DIVE.yawRate = 0; DIVE.look = {yaw: 0, pitch: 0.4}; DIVE.tier = 0; DIVE.auto = null; };
+/* the surface above the site centre, or the nearest point with at least 10 m of water when the centre is land or reef */
+DIVE.startPoint = () => { const ok = (e, n) => { const f = DIVE.floorAt(e, n); return Number.isFinite(f) && f >= 10; }; if (ok(0, 0)) return {e: 0, n: 0};
+  const b = DIVE.bounds(DIVE.ds), step = Math.max(10, (b.e1 - b.e0) / 400);
+  for (let rad = step; rad < (b.e1 - b.e0); rad += step) for (let k = 0; k < 64; k++) { const a = k / 64 * Math.PI * 2, e = Math.sin(a) * rad, n = Math.cos(a) * rad; if (e > b.e0 && e < b.e1 && n > b.n0 && n < b.n1 && ok(e, n)) return {e, n}; }
+  return {e: 0, n: 0}; };
+DIVE.resetRov = ds => { const r = DIVE.rov, p0 = DIVE.startPoint(); Object.assign(r, {e: p0.e, n: p0.n, d: 0, hdg: 0, ve: 0, vn: 0, vd: 0, spd: 0}); DIVE.yawRate = 0; DIVE.look = {yaw: 0, pitch: 0.4}; DIVE.tier = 0; DIVE.auto = null; };
 async function setView(v) {
   if (v === 'dive' && !S.ds) return;
   if (v === S.view) return;
@@ -223,6 +256,7 @@ function initDive() {
     if (!DIVE.on) return; if (e.ctrlKey || e.altKey || e.metaKey) return;
     const tag = (e.target.tagName || '').toLowerCase(); if (tag === 'input' || tag === 'select' || tag === 'textarea' || e.target.closest('dialog[open]')) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if ((k === 'Enter' || k === ' ') && tag === 'button') return;   // a focused HUD button gets its own Enter and Space
     if (DIVE.MOVE.has(k)) { e.preventDefault(); if (k !== 'Shift' && DIVE.auto && !e.repeat && typeof DIVE.cancelAuto === 'function') DIVE.cancelAuto('keys'); DIVE.keys.add(k); return; }
     if (k === 'Tab' && typeof DIVE.cycleSite === 'function') { e.preventDefault(); DIVE.cycleSite(e.shiftKey ? -1 : 1); return; }
     const act = {o: () => setView('overview'), Escape: () => (typeof DIVE.escape === 'function' && DIVE.escape()) || setView('overview'), h: () => DIVE.toggleHelp(), l: () => { DIVE.lights = !DIVE.lights; DIVE.note && DIVE.note(DIVE.lights ? 'Lights on' : 'Lights off'); },

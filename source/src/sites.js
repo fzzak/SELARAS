@@ -144,6 +144,7 @@ function detailHtml(s) {
 DIVE.openNearest = () => { if (!SITES.near) return DIVE.note('Nothing within 300 m. Tab picks a site, G flies there.'); SITES.open = !SITES.open; renderCard(Math.hypot(SITES.near.x - DIVE.rov.e / 1000, SITES.near.y - DIVE.rov.n / 1000)); };
 DIVE.escape = () => {
   if (DIVE.help) { DIVE.toggleHelp(false); return true; }
+  const rp = $('#hud-rov-panel'); if (rp && !rp.hidden) { rp.hidden = true; $('#hud-rov').focus({preventScroll: true}); return true; }
   if (SITES.open) { SITES.open = false; SITES.t = 0; return true; }
   if (DIVE.auto) { DIVE.cancelAuto(); return true; }
   if (DIVE.map) { DIVE.map = false; $('#minimap').hidden = true; return true; }

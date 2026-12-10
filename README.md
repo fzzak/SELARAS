@@ -25,7 +25,9 @@ HUD shows the water at the ROV and says where each number comes from. Press H in
 ## Keep restricted data out of this repository
 Anyone with the address can open this site. Load restricted survey data from your own computer instead.
 The test fixtures are synthetic and made by `source/tools/make_fixtures.py`. The ROV model files
-(`source/assets/*.glb`) are git-ignored, and the public page uses a simple drawn ROV.
+(`source/assets/*.glb`) are git-ignored, and the public page uses a simple drawn ROV. To fly your own
+model, press **ROV model…** in Dive and choose a `.glb`: it is read on your computer, kept in that browser
+only, and never uploaded.
 
 ## Rebuild after changing the code
 ```

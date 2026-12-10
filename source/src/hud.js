@@ -44,15 +44,34 @@ function initDiveHud() {
     <section class="hud-box hud-bound" aria-label="Boundary here"><div id="hud-bound"></div></section></div>
     <div class="hud-col hud-right"><div class="hud-box hud-strip"><canvas id="hud-strip" width="92" height="360" aria-label="Depth strip: the band, the seafloor and the ROV on the same depth axis as Overview"></canvas></div>
     <div class="hud-box hud-cur"><canvas id="hud-arrow" width="44" height="44" aria-hidden="true"></canvas><p id="hud-cur-t"></p><button type="button" class="btn sm" id="hud-drift" aria-pressed="false">Drift: off</button></div></div>
-    <div class="hud-keys"><button type="button" class="btn sm" id="hud-lights" aria-pressed="true">Lights</button><button type="button" class="btn sm" id="hud-help">Keys (H)</button><button type="button" class="btn sm" id="hud-over">Overview (O)</button></div>
+    <div class="hud-keys"><button type="button" class="btn sm" id="hud-lights" aria-pressed="true">Lights</button><button type="button" class="btn sm" id="hud-help">Keys (H)</button><button type="button" class="btn sm" id="hud-over">Overview (O)</button><button type="button" class="btn sm" id="hud-rov">ROV model…</button><input type="file" id="hud-rov-file" accept=".glb,model/gltf-binary" hidden></div>
+    <div class="hud-box hud-rov" id="hud-rov-panel" hidden role="group" aria-labelledby="hud-rov-t"><h3 id="hud-rov-t">ROV model</h3><p id="hud-rov-now"></p><p class="src">A .glb you choose is read on this computer and kept in this browser only. It is never uploaded and is not part of this page.</p><div class="site-btns"><button type="button" class="btn sm" id="hud-rov-pick">Choose a .glb…</button><button type="button" class="btn sm" id="hud-rov-flip">Turn the model around</button><button type="button" class="btn sm" id="hud-rov-reset">Use the drawn ROV</button><button type="button" class="btn sm" id="hud-rov-close">Close</button></div></div>
     <div class="hud-touch" id="hud-touch" aria-label="Touch controls">${[['ArrowUp', '▲', 'Forward'], ['ArrowLeft', '◀', 'Turn left'], ['ArrowRight', '▶', 'Turn right'], ['ArrowDown', '▼', 'Back'], ['q', 'Up', 'Ascend'], ['e', 'Down', 'Descend']].map(([k, t, l]) => `<button type="button" class="btn" data-key="${k}" aria-label="${l}">${t}</button>`).join('')}</div>`;
   $('#hud-drift').addEventListener('click', () => { DIVE.drift = !DIVE.drift; $('#hud-drift').setAttribute('aria-pressed', DIVE.drift); $('#hud-drift').textContent = 'Drift: ' + (DIVE.drift ? 'on' : 'off'); });
   $('#hud-lights').addEventListener('click', () => { DIVE.lights = !DIVE.lights; });
   $('#hud-help').addEventListener('click', () => DIVE.toggleHelp());
   $('#hud-over').addEventListener('click', () => setView('overview'));
+  const rovPanel = $('#hud-rov-panel'), rovNow = () => { const k = DIVE.three ? DIVE.three.rovKind : 'procedural'; $('#hud-rov-now').textContent = k.startsWith('local: ') ? `Using your model, ${k.slice(7)}. If it flies backwards, turn it around.` : k === 'asset' ? 'Using the model built into this copy of the page.' : 'Using the drawn ROV.'; $('#hud-rov-reset').disabled = $('#hud-rov-flip').disabled = !k.startsWith('local: '); };
+  HUD.rovNow = rovNow;
+  $('#hud-rov').addEventListener('click', () => { rovPanel.hidden = !rovPanel.hidden; if (!rovPanel.hidden) { rovNow(); $('#hud-rov-pick').focus({preventScroll: true}); } });
+  $('#hud-rov-close').addEventListener('click', () => { rovPanel.hidden = true; $('#hud-rov').focus({preventScroll: true}); });
+  $('#hud-rov-pick').addEventListener('click', () => $('#hud-rov-file').click());
+  $('#hud-rov-file').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; await HUD.useRovFile(f); });
+  $('#hud-rov-flip').addEventListener('click', async () => { const rec = await DIVE.rovStore.get(); if (!rec) return; rec.flip = !rec.flip;
+    try { const obj = await DIVE.parseRov(rec.bin, rec.flip); obj.name = 'ROV (your model)'; DIVE.swapRov(obj, 'local: ' + rec.name); await DIVE.rovStore.put(rec); DIVE.note(`${rec.name} turned around; the lamps moved to the new front.`); } catch (e) { /* already loaded once, so this does not fail */ } rovNow(); });
+  $('#hud-rov-reset').addEventListener('click', async () => { await DIVE.rovStore.clear(); DIVE.swapRov(DIVE.procRov(), 'procedural'); rovNow(); DIVE.note('Drawn ROV back; your model is forgotten by this browser.'); });
   for (const b of document.querySelectorAll('#hud-touch [data-key]')) { const k = b.dataset.key;
     b.addEventListener('pointerdown', e => { e.preventDefault(); DIVE.keys.add(k); b.setPointerCapture(e.pointerId); }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, () => DIVE.keys.delete(k)); }
 }
+HUD.useRovFile = async f => {
+  if (typeof THREE_EXTRA === 'undefined' || !DIVE.three) return;
+  $('#hud-rov-now').textContent = `Reading ${f.name}…`;
+  try { const bin = await f.arrayBuffer(), obj = await DIVE.parseRov(bin); obj.name = 'ROV (your model)';
+    DIVE.swapRov(obj, 'local: ' + f.name); const kept = await DIVE.rovStore.put({name: f.name, bin, flip: false});
+    DIVE.note(kept ? `Using ${f.name}. This browser will remember it.` : `Using ${f.name} for now; this browser cannot store it.`); }
+  catch (err) { DIVE.note(`${f.name} is not a model this page can read. Choose a binary glTF (.glb) file.`); console.warn(err); }
+  HUD.rovNow();
+};
 DIVE.note = text => { const el = $('#hud-note'); el.textContent = text; el.classList.add('on'); HUD.noteUntil = performance.now() + 4500; };
 
 /* ---------- per frame (DOM at ~8 Hz, canvases every frame) ---------------------------------- */

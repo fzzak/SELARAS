@@ -324,3 +324,4 @@ table.card-t th { color: var(--ink-2); } table.card-t td.n { font-family: var(--
 .dh-steps { margin: 0; padding-left: 20px; display: grid; gap: 6px; color: var(--ink); max-width: 62ch; }
 table.keys caption { text-align: left; color: var(--ink-2); padding-bottom: 4px; }
 .dh-in { max-height: calc(100% - 32px); overflow: auto; }
+.hud-rov { position: absolute; left: 10px; bottom: 48px; width: 320px; box-sizing: border-box; } .hud-rov[hidden] { display: none; } .hud-rov p { margin: 0 0 6px; }

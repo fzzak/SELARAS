@@ -7,6 +7,7 @@
 //   FIX         the fake_site folder (default source/tests/fixtures/fake_site; on Windows copy it to a short path
 //               first if Chrome cannot read files under a deep path)
 //   SOUTH_JAVA  optional: a locked-format dataset folder or .zip kept outside the repo; checked to still load
+//   ROV_GLB     optional: a .glb kept outside the repo; checked to load through "ROV model…" and to be forgotten
 // Exits 1 if any check fails. Screenshots go to out-dir (default ./e2e-out, which is git-ignored).
 import path from 'node:path';
 import fs from 'node:fs';
@@ -49,6 +50,15 @@ check('a station is selected before Dive', selBefore.length > 0, selBefore.join(
 await pg.click('#btn-dive'); await pg.waitForFunction(() => DIVE.ready && DIVE.on, null, { timeout: 60000 });
 if (await pg.evaluate(() => DIVE.help)) await pg.keyboard.press('h');
 check('Dive starts at the surface over the site centre', await pg.evaluate(() => DIVE.rov.d === 0 && Math.abs(DIVE.rov.e) < 1 && Math.abs(DIVE.rov.n) < 1));
+check('the public page has no ROV model in it and uses the drawn ROV', await pg.evaluate(() => document.getElementById('rov-glb').textContent.trim().length < 1000 && DIVE.three.rovKind === 'procedural'));
+if (process.env.ROV_GLB) {   // a model kept outside the repo: picked, used, remembered, then forgotten
+  await pg.click('#hud-rov'); await pg.setInputFiles('#hud-rov-file', process.env.ROV_GLB);
+  const ok = await pg.waitForFunction(() => DIVE.three.rovKind.startsWith('local: '), null, { timeout: 60000 }).then(() => true, () => false);
+  await wait(300); const stored = await pg.evaluate(async () => !!(await DIVE.rovStore.get()));
+  await pg.click('#hud-rov-reset'); await wait(300);
+  check('a local ROV model is read in the browser, remembered, and can be forgotten', ok && stored && await pg.evaluate(async () => DIVE.three.rovKind === 'procedural' && !(await DIVE.rovStore.get())));
+  await pg.click('#hud-rov-close');
+}
 await wait(800); await pg.screenshot({ path: path.join(OUT, 'dive-surface.png') });
 const sites = await pg.evaluate(() => SITES.list.map(s => s.kind));
 check('site list has dives, casts and biology', sites.includes('dive') && sites.filter(k => k === 'cast').length >= 5 && sites.includes('bio'), sites.join(','));
