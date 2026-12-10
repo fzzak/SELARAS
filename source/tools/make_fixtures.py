@@ -288,7 +288,7 @@ def write_sealog():
     ev(3, 7200, 'OBSERVATION', {'taxon': 'Antipathes', 'event_comment': 'black coral colony'})
     ev(4, 9000, 'SAMPLE', {'sample_id': 'DIVE01_0002_Stylaster', 'sample_type': 'coral'}, nav_kind='none')                  # no aux nav: matched in time
     ev(5, 9720, 'FREE_FORM', {'event_comment': 'camera zoom test'})
-    ev(6, 10500, 'OBSERVATION', {'taxon': 'Chromis', 'event_comment': 'school above the reef'}, nav_kind='vessel')            # vessel nav only: depth unknown
+    ev(6, 11400, 'OBSERVATION', {'taxon': 'Chromis', 'event_comment': 'school above the reef'}, nav_kind='vessel')            # after the ROV nav ends, vessel nav only: depth unknown
     ev(7, 12000, 'SAMPLE', {'sample_id': 'DIVE01_0003_Leptoseris'}, nav_kind='none')                                          # beyond the nav record: no position
     # CSV export (columns as OceanX Sealog: event_option.*, <source>.<name>_value / _uom)
     opt_names = sorted({k for e in events for k in e['opts']})

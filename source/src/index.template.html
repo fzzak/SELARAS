@@ -82,11 +82,11 @@
 <dialog id="dlg-load" aria-labelledby="dl-t">
   <div class="dlg-head"><h2 id="dl-t">Open dataset</h2><button type="button" class="btn" data-close>Close</button></div>
   <div class="dlg-body">
-    <p class="lead">Select one location folder or its .zip. Files are validated against format 1 before opening. Read locally; nothing is uploaded.</p>
+    <p class="lead">Select one location folder or its .zip: a format-1 folder, or a raw cruise folder that is converted here. Read locally; nothing is uploaded.</p>
     <div id="drop">
       <div class="picks">
         <span class="btn filebtn">Folder…<input type="file" id="pick-folder" webkitdirectory multiple aria-label="Choose a folder"></span>
-        <span class="btn filebtn">Files / .zip…<input type="file" id="pick-files" multiple accept=".csv,.asc,.json,.txt,.zip,.cnv" aria-label="Choose files or a zip"></span>
+        <span class="btn filebtn">Files / .zip…<input type="file" id="pick-files" multiple accept=".csv,.asc,.json,.txt,.zip,.cnv,.btl,.edf,.tif,.tiff,.tfw,.prj,.shp,.shx,.dbf,.kml" aria-label="Choose files or a zip"></span>
       </div>
       <span class="na">or drop here</span>
     </div>

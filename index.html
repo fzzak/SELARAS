@@ -234,6 +234,21 @@ dialog::backdrop { background: rgba(5, 6, 8, .7); }
 table.reads { width: 100%; } table.reads th { text-align: left; color: var(--ink-3); font-weight: 500; padding: 4px 8px 4px 0; border-bottom: 1px solid var(--line); }
 table.reads td { padding: 5px 8px 5px 0; border-bottom: 1px solid var(--line); color: var(--ink-2); vertical-align: top; } table.reads td:first-child { color: var(--ink); white-space: nowrap; }
 
+/* raw-folder load report */
+.rename { display: flex; gap: 8px; align-items: center; margin: 10px 0 4px; color: var(--ink-2); }
+.rename input { flex: 1; max-width: 360px; }
+.rr-h { font-size: 13px; font-weight: 600; margin: 14px 0 4px; color: var(--ink); }
+.rr-slots th[scope=row] { color: var(--ink); font-weight: 500; white-space: nowrap; }
+.rr-files td:first-child { width: 28px; }
+.rr-pos, .rr-map { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0; }
+.rr-pos input { width: 110px; }
+.rr-core { padding-left: 16px; margin: 4px 0; }
+.progress { display: grid; gap: 6px; justify-items: start; padding: 10px 0; }
+.progress progress { width: min(420px, 100%); accent-color: var(--ink-2); }
+.rename input, .rr-pos input { padding: 3px 8px; border: 1px solid var(--line-2); border-radius: var(--r); background: var(--well); color: var(--ink); font: inherit; font-size: 12px; }
+.rename input:focus-visible, .rr-pos input:focus-visible, .rr-files input:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.rr-files input[type=checkbox] { accent-color: var(--ink); width: 15px; height: 15px; margin: 2px 0 0; }
+
 </style>
 </head>
 <body>
@@ -306,11 +321,11 @@ table.reads td { padding: 5px 8px 5px 0; border-bottom: 1px solid var(--line); c
 <dialog id="dlg-load" aria-labelledby="dl-t">
   <div class="dlg-head"><h2 id="dl-t">Open dataset</h2><button type="button" class="btn" data-close>Close</button></div>
   <div class="dlg-body">
-    <p class="lead">Select one location folder or its .zip. Files are validated against format 1 before opening. Read locally; nothing is uploaded.</p>
+    <p class="lead">Select one location folder or its .zip: a format-1 folder, or a raw cruise folder that is converted here. Read locally; nothing is uploaded.</p>
     <div id="drop">
       <div class="picks">
         <span class="btn filebtn">Folder…<input type="file" id="pick-folder" webkitdirectory multiple aria-label="Choose a folder"></span>
-        <span class="btn filebtn">Files / .zip…<input type="file" id="pick-files" multiple accept=".csv,.asc,.json,.txt,.zip,.cnv" aria-label="Choose files or a zip"></span>
+        <span class="btn filebtn">Files / .zip…<input type="file" id="pick-files" multiple accept=".csv,.asc,.json,.txt,.zip,.cnv,.btl,.edf,.tif,.tiff,.tfw,.prj,.shp,.shx,.dbf,.kml" aria-label="Choose files or a zip"></span>
       </div>
       <span class="na">or drop here</span>
     </div>
@@ -6912,6 +6927,789 @@ function makeRamp(stops) {                      // stops: [[t, '#hex'], ...] -> 
 
 'use strict';
 /* =====================================================================================
+   Raw-cruise readers, shared helpers. Everything lives on RAW so the readers never clash
+   with the app's globals. Readers turn raw instrument files into the locked format-1
+   texts that core.js buildDataset already reads; core.js itself is never changed.
+   ===================================================================================== */
+const RAW = {};
+
+/* ---------- UTM <-> WGS84: Krüger series to n^6 (Karney 2011, J. Geodesy 85:475) ------- */
+RAW.WGS84 = (() => {
+  const a = 6378137, f = 1 / 298.257223563, e2 = f * (2 - f), e = Math.sqrt(e2), n = f / (2 - f), k0 = 0.9996;
+  const n2 = n * n, n3 = n2 * n, n4 = n3 * n, n5 = n4 * n, n6 = n5 * n;
+  const A = a / (1 + n) * (1 + n2 / 4 + n4 / 64 + n6 / 256);
+  const alpha = [0,
+    n / 2 - 2 * n2 / 3 + 5 * n3 / 16 + 41 * n4 / 180 - 127 * n5 / 288 + 7891 * n6 / 37800,
+    13 * n2 / 48 - 3 * n3 / 5 + 557 * n4 / 1440 + 281 * n5 / 630 - 1983433 * n6 / 1935360,
+    61 * n3 / 240 - 103 * n4 / 140 + 15061 * n5 / 26880 + 167603 * n6 / 181440,
+    49561 * n4 / 161280 - 179 * n5 / 168 + 6601661 * n6 / 7257600,
+    34729 * n5 / 80640 - 3418889 * n6 / 1995840,
+    212378941 * n6 / 319334400];
+  const beta = [0,
+    n / 2 - 2 * n2 / 3 + 37 * n3 / 96 - n4 / 360 - 81 * n5 / 512 + 96199 * n6 / 604800,
+    n2 / 48 + n3 / 15 - 437 * n4 / 1440 + 46 * n5 / 105 - 1118711 * n6 / 3870720,
+    17 * n3 / 480 - 37 * n4 / 840 - 209 * n5 / 4480 + 5569 * n6 / 90720,
+    4397 * n4 / 161280 - 11 * n5 / 504 - 830251 * n6 / 7257600,
+    4583 * n5 / 161280 - 108847 * n6 / 3991680,
+    20648693 * n6 / 638668800];
+  return {a, f, e, e2, k0, A, alpha, beta};
+})();
+RAW.zoneMeridian = zone => (zone - 1) * 6 - 180 + 3;
+RAW.llToUtm = (lat, lon, zone, south) => {
+  const {e, k0, A, alpha} = RAW.WGS84, phi = lat * Math.PI / 180, lam = (lon - RAW.zoneMeridian(zone)) * Math.PI / 180;
+  const tau = Math.tan(phi), sigma = Math.sinh(e * Math.atanh(e * tau / Math.sqrt(1 + tau * tau)));
+  const taup = tau * Math.sqrt(1 + sigma * sigma) - sigma * Math.sqrt(1 + tau * tau);
+  const xip = Math.atan2(taup, Math.cos(lam)), etap = Math.asinh(Math.sin(lam) / Math.sqrt(taup * taup + Math.cos(lam) ** 2));
+  let xi = xip, eta = etap;
+  for (let j = 1; j <= 6; j++) { xi += alpha[j] * Math.sin(2 * j * xip) * Math.cosh(2 * j * etap); eta += alpha[j] * Math.cos(2 * j * xip) * Math.sinh(2 * j * etap); }
+  return {E: 500000 + k0 * A * eta, N: k0 * A * xi + (south ? 10000000 : 0)};
+};
+RAW.utmToLl = (E, N, zone, south) => {
+  const {e, e2, k0, A, beta} = RAW.WGS84, xi = (N - (south ? 10000000 : 0)) / (k0 * A), eta = (E - 500000) / (k0 * A);
+  let xip = xi, etap = eta;
+  for (let j = 1; j <= 6; j++) { xip -= beta[j] * Math.sin(2 * j * xi) * Math.cosh(2 * j * eta); etap -= beta[j] * Math.cos(2 * j * xi) * Math.sinh(2 * j * eta); }
+  const taup = Math.sin(xip) / Math.sqrt(Math.sinh(etap) ** 2 + Math.cos(xip) ** 2), lam = Math.atan2(Math.sinh(etap), Math.cos(xip));
+  let tau = taup;
+  for (let k = 0; k < 8; k++) {                                   // Newton on tau' (Karney 2011, eq. 19-21)
+    const s = Math.sinh(e * Math.atanh(e * tau / Math.sqrt(1 + tau * tau))), ti = tau * Math.sqrt(1 + s * s) - s * Math.sqrt(1 + tau * tau);
+    const d = (taup - ti) / Math.sqrt(1 + ti * ti) * (1 + (1 - e2) * tau * tau) / ((1 - e2) * Math.sqrt(1 + tau * tau));
+    tau += d; if (Math.abs(d) < 1e-14) break;
+  }
+  return {lat: Math.atan(tau) * 180 / Math.PI, lon: RAW.zoneMeridian(zone) + lam * 180 / Math.PI};
+};
+
+/* ---------- coordinate systems: EPSG codes and WKT (.prj) ---------------------------- */
+// Returns {kind: 'geo'} | {kind: 'utm', zone, south} | {kind: 'unsupported', why}
+RAW.crsFromEpsg = code => {
+  if (code === 4326 || code === 4979 || code === 4030) return {kind: 'geo', label: 'EPSG:' + code};
+  if (code >= 32601 && code <= 32660) return {kind: 'utm', zone: code - 32600, south: false, label: `EPSG:${code} (UTM ${code - 32600}N)`};
+  if (code >= 32701 && code <= 32760) return {kind: 'utm', zone: code - 32700, south: true, label: `EPSG:${code} (UTM ${code - 32700}S)`};
+  return {kind: 'unsupported', why: `EPSG:${code} is not WGS84 geographic or WGS84 UTM`};
+};
+RAW.crsFromWkt = wkt => {
+  if (!wkt) return null; const w = wkt.replace(/\s+/g, ' ');
+  const datumOk = /WGS[ _]?(19)?84|D_WGS_1984|World Geodetic System 1984/i.test(w);
+  if (/^\s*(PROJCS|PROJCRS)/i.test(w)) {
+    let m = /UTM[ _]?zone[ _]?(\d{1,2})[ _]?([NS])/i.exec(w) || /UTM[ _]?(\d{1,2})([NS])\b/i.exec(w);
+    if (m && datumOk) return {kind: 'utm', zone: +m[1], south: m[2].toUpperCase() === 'S', label: `UTM ${m[1]}${m[2].toUpperCase()} (from WKT)`};
+    const cm = /Central_Meridian"?\s*,\s*(-?[\d.]+)/i.exec(w), fn = /False_Northing"?\s*,\s*(-?[\d.]+)/i.exec(w), sc = /Scale_Factor"?\s*,\s*([\d.]+)/i.exec(w);
+    if (/Transverse_Mercator/i.test(w) && cm && sc && Math.abs(+sc[1] - 0.9996) < 1e-6 && datumOk) {
+      const zone = Math.round((+cm[1] + 183) / 6); if (Math.abs(RAW.zoneMeridian(zone) - +cm[1]) < 1e-6) return {kind: 'utm', zone, south: fn && +fn[1] > 0, label: `UTM ${zone}${fn && +fn[1] > 0 ? 'S' : 'N'} (from WKT parameters)`};
+    }
+    const name = /^\s*PROJC(?:RS|S)\s*\[\s*"([^"]+)"/i.exec(w);
+    return {kind: 'unsupported', why: `projection "${name ? name[1] : 'unknown'}" is not WGS84 UTM`};
+  }
+  if (/^\s*(GEOGCS|GEOGCRS|GEODCRS)/i.test(w)) return datumOk ? {kind: 'geo', label: 'WGS84 (from WKT)'} : {kind: 'unsupported', why: 'datum is not WGS84'};
+  return null;
+};
+// One converter for any supported CRS: (x, y) in the file's units -> {lat, lon}
+RAW.toLatLon = (crs, x, y) => crs.kind === 'geo' ? {lat: y, lon: x} : RAW.utmToLl(x, y, crs.zone, crs.south);
+RAW.fromLatLon = (crs, lat, lon) => { if (crs.kind === 'geo') return {x: lon, y: lat}; const p = RAW.llToUtm(lat, lon, crs.zone, crs.south); return {x: p.E, y: p.N}; };
+
+/* ---------- text, headers, numbers ---------------------------------------------------- */
+RAW.decode = bytes => { try { return new TextDecoder('utf-8', {fatal: true}).decode(bytes); } catch (e) { return new TextDecoder('latin1').decode(bytes); } };
+RAW.norm = h => String(h).trim().toLowerCase().replace(/\(.*?\)|\[.*?\]/g, '').replace(/[^a-z0-9₂]+/g, '_').replace(/^_|_$/g, '');
+// Find a column by alias. aliases: list of normalised names or RegExps. Returns the index or -1.
+RAW.col = (hdr, aliases) => { const n = hdr.map(RAW.norm); for (const a of aliases) { const i = n.findIndex(h => a instanceof RegExp ? a.test(h) : h === a); if (i >= 0) return i; } return -1; };
+RAW.num = v => { if (v === undefined || v === null) return NaN; const s = String(v).trim(); if (s === '') return NaN; const x = Number(s); return Number.isFinite(x) ? x : NaN; };
+RAW.median = arr => { const a = Float64Array.from(arr.filter(Number.isFinite)).sort(); return a.length ? a[a.length >> 1] : NaN; };
+// "7 43.98014N", "07 30.0000 N", "-7.5", "7°30.0'N" -> decimal degrees
+RAW.deg = s => {
+  if (s === undefined || s === null) return NaN; const t = String(s).trim(); if (/^-?\d+(\.\d+)?$/.test(t)) return +t;
+  const m = /^(-?\d+)[°\s:]+(\d+(?:\.\d+)?)['\s]*(?:(\d+(?:\.\d+)?)"?)?\s*([NSEW])?$/i.exec(t); if (!m) return NaN;
+  let v = Math.abs(+m[1]) + +m[2] / 60 + (m[3] ? +m[3] / 3600 : 0); if (/[SW]/i.test(m[4] || '') || m[1].startsWith('-')) v = -v; return v;
+};
+RAW.csvRows = text => parseCSV(text).rows;         // core.js CSV parser, reused read-only
+RAW.fmtRange = (a, b, d = 0) => `${fmt(a, d)}–${fmt(b, d)}`;
+RAW.bbox = pts => { let la0 = Infinity, la1 = -Infinity, lo0 = Infinity, lo1 = -Infinity; for (const p of pts) { if (!Number.isFinite(p.lat) || !Number.isFinite(p.lon)) continue; la0 = Math.min(la0, p.lat); la1 = Math.max(la1, p.lat); lo0 = Math.min(lo0, p.lon); lo1 = Math.max(lo1, p.lon); } return la0 <= la1 ? {lat0: la0, lat1: la1, lon0: lo0, lon1: lo1} : null; };
+RAW.fmtBbox = b => b ? `${fmtLat(b.lat0)}–${fmtLat(b.lat1)}, ${fmtLon(b.lon0)}–${fmtLon(b.lon1)}` : '–';
+RAW.km = (a, b) => { const kx = 111.32 * Math.cos((a.lat + b.lat) / 2 * Math.PI / 180); return Math.hypot((a.lon - b.lon) * kx, (a.lat - b.lat) * 110.57); };
+RAW.csvCell = v => { const s = v === null || v === undefined || (typeof v === 'number' && !Number.isFinite(v)) ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+RAW.csvLine = arr => arr.map(RAW.csvCell).join(',');
+RAW.iso = ms => Number.isFinite(ms) ? new Date(ms).toISOString().replace('.000Z', 'Z') : '';
+RAW.synthetic = text => /\bSYNTHETIC\b/.test(text.slice(0, 4000));
+
+/* ---------- media are skipped without being read ---------------------------------------- */
+RAW.MEDIA = /\.(jpe?g|png|gif|bmp|nef|arw|cr2|cr3|dng|heic|raw|mp4|mov|avi|mkv|m4v|mts|wav|mp3|aac|flac)$/i;
+
+'use strict';
+/* =====================================================================================
+   Bathymetry readers: GeoTIFF (+ .tfw world file, + .prj WKT) and the mosaic onto one
+   regular lat/lon grid, written out as Esri ASCII text for core.js parseASC.
+   Baseline TIFF only: strips or tiles; compression none, LZW, DEFLATE; one band of
+   float32/float64/int16/int32/uint16/int8/uint8. No BigTIFF, no JPEG.
+   ===================================================================================== */
+RAW.TIFF_TAGS = {256: 'width', 257: 'height', 258: 'bps', 259: 'compression', 262: 'photometric', 273: 'stripOffsets', 277: 'spp', 278: 'rowsPerStrip',
+  279: 'stripBytes', 284: 'planar', 317: 'predictor', 322: 'tileW', 323: 'tileH', 324: 'tileOffsets', 325: 'tileBytes', 338: 'extraSamples', 339: 'sampleFormat',
+  33550: 'pixelScale', 33922: 'tiepoint', 34264: 'transform', 34735: 'geoKeys', 34736: 'geoDoubles', 34737: 'geoAscii', 42113: 'nodata'};
+
+RAW.isTiff = u8 => u8.length > 8 && ((u8[0] === 0x49 && u8[1] === 0x49 && u8[2] === 42 && u8[3] === 0) || (u8[0] === 0x4d && u8[1] === 0x4d && u8[2] === 0 && u8[3] === 42));
+RAW.isBigTiff = u8 => u8.length > 8 && ((u8[0] === 0x49 && u8[2] === 43) || (u8[0] === 0x4d && u8[3] === 43));
+
+RAW.tiffIfd = u8 => {
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), le = u8[0] === 0x49;
+  const u16 = o => dv.getUint16(o, le), u32 = o => dv.getUint32(o, le);
+  const off = u32(4), n = u16(off), t = {}, size = {1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8};
+  for (let k = 0; k < n; k++) {
+    const e = off + 2 + k * 12, tag = u16(e), type = u16(e + 2), cnt = u32(e + 4), sz = (size[type] || 1) * cnt, at = sz <= 4 ? e + 8 : u32(e + 8);
+    const name = RAW.TIFF_TAGS[tag]; if (!name) continue;
+    if (type === 2) { t[name] = new TextDecoder('latin1').decode(u8.subarray(at, at + cnt)).replace(/\0+$/, ''); continue; }
+    const v = [];
+    for (let i = 0; i < cnt; i++) {
+      const o = at + i * (size[type] || 1);
+      v.push(type === 3 ? u16(o) : type === 4 ? u32(o) : type === 8 ? dv.getInt16(o, le) : type === 9 ? dv.getInt32(o, le) : type === 11 ? dv.getFloat32(o, le) : type === 12 ? dv.getFloat64(o, le)
+        : type === 5 ? u32(o) / u32(o + 4) : type === 10 ? dv.getInt32(o, le) / dv.getInt32(o + 4, le) : u8[o]);
+    }
+    t[name] = v;
+  }
+  t.le = le; return t;
+};
+
+/* TIFF LZW: MSB-first codes, 9-12 bits, "early change" (width grows one code early). */
+RAW.lzwDecode = (src, expect) => {
+  const out = new Uint8Array(expect); let op = 0, bitPos = 0;
+  const prefix = new Int32Array(4096), suffix = new Uint8Array(4096), len = new Int32Array(4096), first = new Uint8Array(4096);
+  for (let i = 0; i < 256; i++) { prefix[i] = -1; suffix[i] = i; len[i] = 1; first[i] = i; }
+  let next = 258, width = 9, prev = -1; const nbits = src.length * 8;
+  const read = () => { if (bitPos + width > nbits) return 257; let v = 0; for (let k = 0; k < width; k++) { const b = bitPos + k; v = (v << 1) | ((src[b >> 3] >> (7 - (b & 7))) & 1); } bitPos += width; return v; };
+  const emit = code => { const L = len[code]; if (op + L > out.length) { op = out.length; return; } let c = code; for (let i = L - 1; i >= 0; i--) { out[op + i] = suffix[c]; c = prefix[c]; } op += L; };
+  for (;;) {
+    const code = read();
+    if (code === 257) break;
+    if (code === 256) { next = 258; width = 9; prev = -1; continue; }
+    if (prev < 0) { emit(code); prev = code; continue; }
+    if (code < next) { emit(code); if (next < 4096) { prefix[next] = prev; suffix[next] = first[code]; len[next] = len[prev] + 1; first[next] = first[prev]; next++; } }
+    else { if (next < 4096) { prefix[next] = prev; suffix[next] = first[prev]; len[next] = len[prev] + 1; first[next] = first[prev]; next++; } emit(next - 1); }
+    prev = code;
+    if (next + 1 >= (1 << width) && width < 12) width++;
+    if (op >= out.length) break;
+  }
+  return out;
+};
+RAW.inflate = async (u8, raw) => new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream(raw ? 'deflate-raw' : 'deflate'))).arrayBuffer());
+
+/* Decode the single band into a Float32Array (row 0 = first row in the file), NaN for nodata. */
+RAW.tiffDecode = async (u8, t) => {
+  const W = t.width[0], H = t.height[0], spp = (t.spp || [1])[0], bps = (t.bps || [1])[0], fmtc = (t.sampleFormat || [1])[0], comp = (t.compression || [1])[0], pred = (t.predictor || [1])[0];
+  const bpsB = bps / 8, le = t.le, tiled = !!t.tileW;
+  const bw = tiled ? t.tileW[0] : W, bh = tiled ? t.tileH[0] : Math.min(H, (t.rowsPerStrip || [H])[0]);
+  const offs = tiled ? t.tileOffsets : t.stripOffsets, cnts = tiled ? t.tileBytes : t.stripBytes;
+  const out = new Float32Array(W * H).fill(NaN), across = tiled ? Math.ceil(W / bw) : 1;
+  const read = (dv, o) => fmtc === 3 ? (bps === 32 ? dv.getFloat32(o, le) : dv.getFloat64(o, le)) : fmtc === 2 ? (bps === 8 ? dv.getInt8(o) : bps === 16 ? dv.getInt16(o, le) : dv.getInt32(o, le))
+    : (bps === 8 ? dv.getUint8(o) : bps === 16 ? dv.getUint16(o, le) : dv.getUint32(o, le));
+  for (let b = 0; b < offs.length; b++) {
+    const raw = u8.subarray(offs[b], offs[b] + cnts[b]); const rows = tiled ? bh : Math.min(bh, H - b * bh), need = bw * rows * bpsB * spp;
+    let buf = comp === 1 ? raw : comp === 5 ? RAW.lzwDecode(raw, need) : (comp === 8 || comp === 32946) ? await RAW.inflate(raw) : null;
+    if (!buf) throw new Error(`compression ${comp} is not supported (none, LZW and DEFLATE are)`);
+    if (buf.length < need) { const p = new Uint8Array(need); p.set(buf); buf = p; }
+    if (pred === 2) {                                            // horizontal differencing on integers
+      const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+      for (let r = 0; r < rows; r++) for (let c = 1; c < bw; c++) { const o = (r * bw + c) * bpsB, p = o - bpsB;
+        if (bps === 8) buf[o] = (buf[o] + buf[p]) & 255; else if (bps === 16) dv.setUint16(o, (dv.getUint16(o, le) + dv.getUint16(p, le)) & 65535, le); else dv.setUint32(o, (dv.getUint32(o, le) + dv.getUint32(p, le)) >>> 0, le); }
+    } else if (pred === 3) {                                     // floating-point predictor: byte-wise diff, then bytes regrouped
+      const tmp = new Uint8Array(bw * bpsB);
+      for (let r = 0; r < rows; r++) { const row = buf.subarray(r * bw * bpsB, (r + 1) * bw * bpsB);
+        for (let i = 1; i < row.length; i++) row[i] = (row[i] + row[i - 1]) & 255;
+        for (let c = 0; c < bw; c++) for (let k = 0; k < bpsB; k++) tmp[c * bpsB + (le ? bpsB - 1 - k : k)] = row[k * bw + c];
+        row.set(tmp); }
+    }
+    const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength), bx = tiled ? (b % across) * bw : 0, by = tiled ? Math.floor(b / across) * bh : b * bh;
+    for (let r = 0; r < rows; r++) { const y = by + r; if (y >= H) break;
+      for (let c = 0; c < bw; c++) { const x = bx + c; if (x >= W) break; out[y * W + x] = read(dv, (r * bw + c) * bpsB * spp); } }
+  }
+  return out;
+};
+
+/* Georeferencing from GeoTIFF tags, else from a .tfw world file + .prj. Returns {affine, crs, how} or {error}. */
+RAW.tiffGeo = (t, tfw, prj) => {
+  let crs = null, how = '', affine = null;
+  if (t.geoKeys) {
+    // GeoKey entries: [KeyID, TIFFTagLocation, Count, Value_Offset]
+    const k = t.geoKeys, keys = {};
+    for (let i = 4; i + 3 < k.length; i += 4) { const id = k[i], loc = k[i + 1], cnt = k[i + 2], val = k[i + 3];
+      keys[id] = loc === 0 ? val : loc === 34737 && t.geoAscii ? t.geoAscii.substr(val, cnt).replace(/\|$/, '') : loc === 34736 && t.geoDoubles ? t.geoDoubles[val] : null; }
+    const model = keys[1024], pcs = keys[3072], gcs = keys[2048], isPoint = keys[1025] === 2, cite = keys[3073] || keys[1026];
+    if (pcs && pcs !== 32767) crs = RAW.crsFromEpsg(pcs); else if (model === 2 && (!gcs || gcs === 4326 || gcs === 32767)) crs = RAW.crsFromEpsg(4326);
+    else if (model === 1 && typeof cite === 'string') crs = RAW.crsFromWkt('PROJCS["' + cite + '",GEOGCS["' + cite + '"]]');
+    how = 'GeoTIFF tags'; t.pixelIsPoint = isPoint;
+  }
+  if ((!crs || crs.kind === 'unsupported') && prj) { const c = RAW.crsFromWkt(prj); if (c) { crs = c; how = (how ? how + ' + ' : '') + '.prj'; } }
+  if (t.transform) { const m = t.transform; if (Math.abs(m[1]) > 1e-12 || Math.abs(m[4]) > 1e-12) return {error: 'the raster is rotated (ModelTransformation has rotation terms)'}; affine = {x0: m[3], dx: m[0], y0: m[7], dy: m[5]}; }
+  else if (t.pixelScale && t.tiepoint) { const s = t.pixelScale, p = t.tiepoint; affine = {x0: p[3] - p[0] * s[0], dx: s[0], y0: p[4] + p[1] * s[1], dy: -s[1]}; }
+  if (affine && t.pixelIsPoint) { affine.x0 -= affine.dx / 2; affine.y0 -= affine.dy / 2; }  // pixel centre -> corner
+  let fromTfw = null;
+  if (tfw) { const v = tfw.trim().split(/\s+/).map(Number); if (v.length >= 6 && v.every(Number.isFinite)) {
+    if (Math.abs(v[1]) > 1e-12 || Math.abs(v[2]) > 1e-12) return {error: 'the world file (.tfw) describes a rotated raster'};
+    fromTfw = {x0: v[4] - v[0] / 2, dx: v[0], y0: v[5] - v[3] / 2, dy: v[3]}; } }
+  let note = '';
+  if (!affine && fromTfw) { affine = fromTfw; how = (how ? how + ' + ' : '') + '.tfw'; }
+  else if (affine && fromTfw && (Math.abs(affine.x0 - fromTfw.x0) > Math.abs(affine.dx) || Math.abs(affine.y0 - fromTfw.y0) > Math.abs(affine.dy))) note = 'The .tfw next to it disagrees with the GeoTIFF tags; the tags were used.';
+  if (!affine) return {error: 'no georeferencing (no GeoTIFF tags and no .tfw world file)'};
+  if (!crs) {                                                    // no CRS anywhere: degrees if it looks like degrees, otherwise refuse
+    const looksDeg = Math.abs(affine.x0) <= 360 && Math.abs(affine.y0) <= 90 && Math.abs(affine.dx) < 1;
+    if (looksDeg) { crs = {kind: 'geo', label: 'assumed WGS84 degrees'}; note += (note ? ' ' : '') + 'No coordinate system given; the numbers look like degrees and were read as WGS84.'; }
+    else return {error: 'no coordinate system (.prj or GeoKeys) and the coordinates are not degrees'};
+  }
+  if (crs.kind === 'unsupported') return {error: crs.why + '; export the grid in WGS84 degrees or WGS84 UTM'};
+  return {affine, crs, how, note};
+};
+
+/* Read one GeoTIFF into a source raster. sidecars: {tfw, prj} text or undefined. */
+RAW.readTiff = async (u8, name, side, msgs) => {
+  if (RAW.isBigTiff(u8)) { msgs.push({level: 'error', text: 'BigTIFF is not supported. Export as a standard GeoTIFF (under 4 GB).'}); return null; }
+  if (!RAW.isTiff(u8)) { msgs.push({level: 'error', text: 'Not a TIFF file.'}); return null; }
+  const t = RAW.tiffIfd(u8), spp = (t.spp || [1])[0], bps = (t.bps || [1])[0], ph = (t.photometric || [1])[0], fmtc = (t.sampleFormat || [1])[0];
+  if (ph === 2 || ph === 3 || spp >= 3 || (bps === 8 && spp > 1)) { msgs.push({level: 'error', text: `A picture of the seafloor (${ph === 3 ? 'palette' : spp >= 4 ? 'RGBA' : 'RGB'} ${bps}-bit), not elevations. Export the elevation band as a single-band float32 GeoTIFF.`}); return null; }
+  if (spp > 1 && !t.extraSamples) { msgs.push({level: 'error', text: `${spp} bands; only single-band elevation grids are read.`}); return null; }
+  if ((t.planar || [1])[0] === 2 && spp > 1) { msgs.push({level: 'error', text: 'Planar multi-band layout is not supported.'}); return null; }
+  if (![8, 16, 32, 64].includes(bps) || (fmtc === 3 && bps < 32)) { msgs.push({level: 'error', text: `${bps}-bit samples are not supported.`}); return null; }
+  const geo = RAW.tiffGeo(t, side.tfw, side.prj); if (geo.error) { msgs.push({level: 'error', text: geo.error[0].toUpperCase() + geo.error.slice(1) + '.'}); return null; }
+  let data; try { data = await RAW.tiffDecode(u8, t); } catch (e) { msgs.push({level: 'error', text: 'Could not decode: ' + e.message + '.'}); return null; }
+  const nod = t.nodata !== undefined ? Number(String(t.nodata).trim()) : NaN, W = t.width[0], H = t.height[0];
+  let nNod = 0; for (let i = 0; i < data.length; i++) { const v = data[i]; if (Number.isNaN(v) || v === nod || v <= -1e30 || v >= 1e30 || (bps === 16 && fmtc === 2 && v === -32768)) { data[i] = NaN; nNod++; } }
+  const med = RAW.median(Array.from({length: Math.min(20000, data.length)}, (_, k) => data[Math.floor(k * data.length / Math.min(20000, data.length))]));
+  let flipped = false; if (med > 0) { flipped = true; for (let i = 0; i < data.length; i++) data[i] = -data[i]; }
+  const g = geo.affine, res = geo.crs.kind === 'utm' ? Math.abs(g.dx) : Math.abs(g.dx) * 111320 * Math.cos(((g.y0 + g.dy * H / 2)) * Math.PI / 180);
+  const corners = [[0, 0], [W, 0], [0, H], [W, H], [W / 2, 0], [W / 2, H], [0, H / 2], [W, H / 2]].map(([i, j]) => RAW.toLatLon(geo.crs, g.x0 + i * g.dx, g.y0 + j * g.dy));
+  const bbox = RAW.bbox(corners);
+  const codes = {1: 'none', 5: 'LZW', 8: 'DEFLATE', 32946: 'DEFLATE'}, sf = {1: 'uint', 2: 'int', 3: 'float'}[fmtc] || 'uint';
+  msgs.push({level: 'info', text: `${W} × ${H} cells, ${sf}${bps}, ${codes[(t.compression || [1])[0]] || '?'}${t.tileW ? ', tiled' : ', strips'}; ${geo.crs.label}, georeferenced from ${geo.how}; ~${fmt(res, res < 10 ? 1 : 0)} m cells.`});
+  if (geo.note) msgs.push({level: 'warn', text: geo.note});
+  if (nNod) msgs.push({level: 'info', text: `${plural(nNod, 'cell')} of nodata${Number.isFinite(nod) ? ` (${nod})` : ''} kept as nodata.`});
+  if (flipped) msgs.push({level: 'warn', text: `The median value is positive (${fmt(med, 0)}), so the file stores depths positive down. The sign was flipped to elevation, negative below sea level.`});
+  return {name, W, H, data, affine: g, crs: geo.crs, res, bbox};
+};
+
+/* Resample one or more rasters onto a regular lat/lon grid. Finest resolution wins where they overlap. */
+RAW.mosaic = (rasters, msgs) => {
+  const list = rasters.slice().sort((a, b) => a.res - b.res);
+  let la0 = Infinity, la1 = -Infinity, lo0 = Infinity, lo1 = -Infinity;
+  for (const r of list) { la0 = Math.min(la0, r.bbox.lat0); la1 = Math.max(la1, r.bbox.lat1); lo0 = Math.min(lo0, r.bbox.lon0); lo1 = Math.max(lo1, r.bbox.lon1); }
+  const latC = (la0 + la1) / 2, res = list[0].res;
+  let dy = res / 110574, dx = res / (111320 * Math.cos(latC * Math.PI / 180));
+  let nc = Math.max(2, Math.round((lo1 - lo0) / dx)), nr = Math.max(2, Math.round((la1 - la0) / dy)), dec = 1;
+  while (nc * nr > 9e6) { dec++; nc = Math.max(2, Math.round((lo1 - lo0) / (dx * dec))); nr = Math.max(2, Math.round((la1 - la0) / (dy * dec))); }
+  if (dec > 1) { dx *= dec; dy *= dec; msgs.push({level: 'warn', text: `Decimated ${dec}× to stay under 9 million cells: ${fmtInt(nc)} × ${fmtInt(nr)} cells of ~${fmt(res * dec, 0)} m.`}); }
+  dx = (lo1 - lo0) / nc; dy = (la1 - la0) / nr;
+  const data = new Float32Array(nc * nr).fill(NaN), used = new Array(list.length).fill(0);
+  const sample = (r, lat, lon) => {
+    const p = RAW.fromLatLon(r.crs, lat, lon), fx = (p.x - r.affine.x0) / r.affine.dx - 0.5, fy = (p.y - r.affine.y0) / r.affine.dy - 0.5;
+    if (fx < -0.5 || fy < -0.5 || fx > r.W - 0.5 || fy > r.H - 0.5) return NaN;
+    const i = Math.max(0, Math.min(r.W - 2, Math.floor(fx))), j = Math.max(0, Math.min(r.H - 2, Math.floor(fy))), a = Math.max(0, Math.min(1, fx - i)), b = Math.max(0, Math.min(1, fy - j)), d = r.data, w = r.W;
+    const v00 = d[j * w + i], v10 = d[j * w + i + 1], v01 = d[(j + 1) * w + i], v11 = d[(j + 1) * w + i + 1];
+    const v = v00 * (1 - a) * (1 - b) + v10 * a * (1 - b) + v01 * (1 - a) * b + v11 * a * b;
+    if (!Number.isNaN(v)) return v;
+    const near = d[Math.round(fy) * w + Math.round(fx)]; return near;       // at a nodata edge use the nearest cell (still NaN if that is nodata)
+  };
+  for (let j = 0; j < nr; j++) { const lat = la0 + (j + 0.5) * dy;
+    for (let i = 0; i < nc; i++) { const lon = lo0 + (i + 0.5) * dx;
+      for (let k = 0; k < list.length; k++) { const r = list[k]; if (lat < r.bbox.lat0 || lat > r.bbox.lat1 || lon < r.bbox.lon0 || lon > r.bbox.lon1) continue; const v = sample(r, lat, lon); if (!Number.isNaN(v)) { data[j * nc + i] = v; used[k]++; break; } } } }
+  if (list.length > 1) msgs.push({level: 'info', text: `Mosaic of ${list.length} grids, finest first: ${list.map((r, k) => `${r.name} (~${fmt(r.res, 0)} m, ${fmtInt(used[k])} cells used)`).join('; ')}.`});
+  return {ncols: nc, nrows: nr, lon0: lo0 + dx / 2, lat0: la0 + dy / 2, dx, dy, data, res: res * dec};
+};
+
+/* Write a grid (row 0 = south) as Esri ASCII text that core.js parseASC reads unchanged. */
+RAW.gridToAsc = g => {
+  const L = [`ncols ${g.ncols}`, `nrows ${g.nrows}`, `xllcenter ${g.lon0.toFixed(9)}`, `yllcenter ${g.lat0.toFixed(9)}`, `dx ${g.dx.toExponential(10)}`, `dy ${g.dy.toExponential(10)}`, 'NODATA_value -99999'];
+  const parts = [L.join('\n')];
+  for (let j = g.nrows - 1; j >= 0; j--) { let row = ''; for (let i = 0; i < g.ncols; i++) { const v = g.data[j * g.ncols + i]; row += (i ? ' ' : '') + (Number.isNaN(v) ? '-99999' : (Math.round(v * 10) / 10)); } parts.push(row); }
+  return parts.join('\n') + '\n';
+};
+RAW.UNSUPPORTED_GRIDS = {grd: 'GMT/netCDF grid', sd: 'Fledermaus SD', statgrid: 'statistics grid', nc: 'netCDF', xyz: 'XYZ point cloud', bag: 'BAG', 'csar': 'CARIS CSAR', 'rsk': 'RBR Ruskin database'};
+
+'use strict';
+/* =====================================================================================
+   Profile readers. Each returns casts in one shape:
+     {id, lat, lon, time, rows: [{depth_m, temperature_c, salinity_psu, oxygen_umol_kg, chlorophyll_mg_m3,
+      turbidity_ntu, transmission_pct}], channels: ['T', ...], bin, file, kind, posFrom}
+   Sea-Bird .cnv stays with core.js parseCNV (reused read-only); .btl rows are bottles,
+   kept apart so they never draw as a line.
+   ===================================================================================== */
+RAW.castFromRows = (o, rows) => {
+  rows = rows.filter(r => Number.isFinite(r.depth_m)).sort((a, b) => a.depth_m - b.depth_m);
+  const ch = [['T', 'temperature_c'], ['S', 'salinity_psu'], ['O₂', 'oxygen_umol_kg'], ['Chl', 'chlorophyll_mg_m3'], ['Turb', 'turbidity_ntu'], ['Tr', 'transmission_pct']]
+    .filter(([, k]) => rows.some(r => Number.isFinite(r[k]))).map(([n]) => n);
+  const d = rows.map(r => r.depth_m), steps = d.slice(1).map((z, i) => z - d[i]).filter(x => x > 0);
+  return {...o, rows, channels: ch, bin: steps.length ? RAW.median(steps) : NaN, zmin: d[0], zmax: d[d.length - 1]};
+};
+
+/* Sea-Bird .cnv: parsed by core.js parseCNV for its metadata (the text itself goes to buildDataset unchanged). */
+RAW.cnvMeta = (text, name) => {
+  const msgs = [], r = parseCNV(text, name, msgs); if (!r) return {msgs};
+  const rows = r.rows.map(x => ({depth_m: x.depth_m, temperature_c: x.temperature_c, salinity_psu: x.salinity_psu, oxygen_umol_kg: x.oxygen_umol_kg, chlorophyll_mg_m3: x.chlorophyll_mg_m3, turbidity_ntu: x.turbidity_ntu, transmission_pct: x.transmission_pct}));
+  return {cast: RAW.castFromRows({id: r.id, lat: r.lat, lon: r.lon, time: r.time, file: name, kind: 'Sea-Bird .cnv', posFrom: Number.isFinite(r.lat) ? 'NMEA header' : ''}, rows), msgs};
+};
+
+/* Sea-Bird .btl bottle summary: one (avg) line per bottle, followed by an (sdev) line that is skipped. */
+RAW.readBtl = (text, name, msgs) => {
+  const lines = text.split(/\r?\n/); let lat = NaN, lon = NaN, time = NaN, station = '', i = 0;
+  const dm = s => RAW.deg(s.replace(/\s+([NSEW])\s*$/i, '$1'));
+  for (; i < lines.length; i++) { const L = lines[i]; let m;
+    if ((m = /^\*+\s*NMEA Latitude\s*=\s*(.+)$/i.exec(L))) lat = dm(m[1]);
+    else if ((m = /^\*+\s*NMEA Longitude\s*=\s*(.+)$/i.exec(L))) lon = dm(m[1]);
+    else if ((m = /^\*+\s*NMEA UTC \(Time\)\s*=\s*(.+)$/i.exec(L))) time = Date.parse(m[1].trim().replace(/\s+/g, ' ') + ' UTC');
+    else if ((m = /^\*\*\s*(?:Station|Cast)\s*[:=]\s*(.+)$/i.exec(L))) station = m[1].trim();
+    else if (!/^[*#]/.test(L) && /\bBottle\b/.test(L)) break; }
+  if (i >= lines.length) { msgs.push({level: 'error', text: 'No "Bottle" column header: not a Sea-Bird bottle file.'}); return null; }
+  const cols = lines[i].trim().split(/\s+/); i += 2;                   // header, then the "Position Time" second header line
+  const ci = re => cols.findIndex(c => re.test(c));
+  const idx = {T: ci(/^T0?90C$|^T068C$|^t\d90C$/i), S: ci(/^Sal00$|^Sal\d\d$/i), O: ci(/Mm\/Kg$/i), Oml: ci(/ML\/L$/i), chl: ci(/^(Fl|WetStar|Chl)/i), tr: ci(/Tr\d?$/i), dep: ci(/^DepSM$|^Dep/i), pr: ci(/^PrDM$|^Pr/i)};
+  if (idx.dep < 0 && idx.pr < 0) { msgs.push({level: 'error', text: 'No depth (DepSM) or pressure (PrDM) column.'}); return null; }
+  const bottles = [];
+  for (; i < lines.length; i++) {
+    const L = lines[i]; if (!/\(avg\)\s*$/.test(L)) continue;
+    const v = L.replace(/\(avg\)\s*$/, '').trim().split(/\s+/), n = +v[0];
+    // Date occupies three tokens (Mon DD YYYY) after the bottle number; the column header has one name for it
+    const off = c => c < 0 ? -1 : c <= 1 ? c : c + 2, get = c => c < 0 ? NaN : RAW.num(v[off(c)]);
+    const p = get(idx.pr), z = idx.dep >= 0 ? get(idx.dep) : p2z(p, Number.isFinite(lat) ? lat : 0);
+    let O = get(idx.O); if (Number.isNaN(O) && idx.Oml >= 0) O = get(idx.Oml) * 44.661 / 1.025;
+    bottles.push({bottle: n, depth_m: z, temperature_c: get(idx.T), salinity_psu: get(idx.S), oxygen_umol_kg: O, chlorophyll_mg_m3: get(idx.chl), transmission_pct: get(idx.tr)});
+  }
+  if (!bottles.length) { msgs.push({level: 'error', text: 'No bottle rows ("(avg)" lines).'}); return null; }
+  const id = (station || name.replace(/\.btl$/i, '')).replace(/[,\s]+/g, '_');
+  return {id, lat, lon, time, file: name, kind: 'Sea-Bird .btl', bottles};
+};
+
+/* RBR Ruskin text export: *_data.txt (+ *_metadata.txt). */
+RAW.readRbr = (dataText, metaText, name, msgs) => {
+  const rows = RAW.csvRows(dataText); if (rows.length < 2) { msgs.push({level: 'error', text: 'The data file is empty.'}); return null; }
+  const h = rows[0], c = {
+    z: RAW.col(h, ['depth']), sp: RAW.col(h, ['sea_pressure']), p: RAW.col(h, ['pressure']), T: RAW.col(h, ['temperature', /^temperature_?\d*$/]),
+    S: RAW.col(h, ['salinity']), Oc: RAW.col(h, [/dissolved_o2_concentration|^o2_concentration|oxygen_concentration/]), Os: RAW.col(h, [/dissolved_o2_saturation|o2_saturation|oxygen_saturation/]), t: RAW.col(h, ['time', 'timestamp'])};
+  if (c.z < 0 && c.sp < 0 && c.p < 0) { msgs.push({level: 'error', text: 'No Depth, Sea pressure or Pressure column.'}); return null; }
+  const meta = {}; for (const L of (metaText || '').split(/\r?\n/)) { const m = /^\s*([^:=]+?)\s*[:=]\s*(.+?)\s*$/.exec(L); if (m) meta[m[1].toLowerCase()] = m[2]; }
+  const lat = RAW.deg(meta.latitude ?? meta.lat), lon = RAW.deg(meta.longitude ?? meta.lon ?? meta.long), out = [];
+  for (const r of rows.slice(1)) {
+    const T = RAW.num(r[c.T]), S = RAW.num(r[c.S]); let z = RAW.num(r[c.z]);
+    if (Number.isNaN(z)) { const sp = c.sp >= 0 ? RAW.num(r[c.sp]) : RAW.num(r[c.p]) - 10.1325; z = p2z(sp, Number.isFinite(lat) ? lat : 0); }
+    let O = c.Oc >= 0 ? RAW.num(r[c.Oc]) : NaN; if (Number.isNaN(O) && c.Os >= 0 && Number.isFinite(T) && Number.isFinite(S)) O = RAW.num(r[c.Os]) / 100 * o2sol(T, S);
+    out.push({depth_m: z, temperature_c: T, salinity_psu: S, oxygen_umol_kg: O, t: c.t >= 0 ? parseTime(r[c.t]) : NaN});
+  }
+  // downcast only: stop at the deepest point
+  let k = 0; for (let i = 1; i < out.length; i++) if (out[i].depth_m > out[k].depth_m) k = i;
+  const down = out.slice(0, k + 1).filter(r => r.depth_m >= 0), time = Number.isFinite(parseTime(meta['start time'])) ? parseTime(meta['start time']) : (down[0] || {}).t;
+  // bin to 1 m so a 0.5 s logger does not dominate the dedup "finest bins" rule unfairly
+  const bins = new Map(); for (const r of down) { const b = Math.round(r.depth_m); let a = bins.get(b); if (!a) bins.set(b, a = {n: 0, depth_m: b, temperature_c: 0, salinity_psu: 0, oxygen_umol_kg: 0, nT: 0, nS: 0, nO: 0});
+    if (Number.isFinite(r.temperature_c)) { a.temperature_c += r.temperature_c; a.nT++; } if (Number.isFinite(r.salinity_psu)) { a.salinity_psu += r.salinity_psu; a.nS++; } if (Number.isFinite(r.oxygen_umol_kg)) { a.oxygen_umol_kg += r.oxygen_umol_kg; a.nO++; } }
+  const binned = [...bins.values()].map(a => ({depth_m: a.depth_m, temperature_c: a.nT ? a.temperature_c / a.nT : NaN, salinity_psu: a.nS ? a.salinity_psu / a.nS : NaN, oxygen_umol_kg: a.nO ? a.oxygen_umol_kg / a.nO : NaN}));
+  const id = (meta.cast || meta.station || name.replace(/_data\.txt$/i, '')).replace(/[,\s]+/g, '_');
+  msgs.push({level: 'info', text: `${plural(down.length, 'scan')} on the downcast, averaged into 1 m bins.${c.Oc < 0 && c.Os >= 0 ? ' Oxygen converted from % saturation (Garcia & Gordon 1992).' : ''}`});
+  return RAW.castFromRows({id, lat, lon, time, file: name, kind: 'RBR Ruskin export', posFrom: Number.isFinite(lat) ? 'metadata file' : ''}, binned);
+};
+
+/* XBT .edf (Sippican MK21 export). */
+RAW.readEdf = (text, name, msgs) => {
+  const lines = text.split(/\r?\n/), hdr = {}, fields = []; let i = 0;
+  for (; i < lines.length; i++) { const L = lines[i]; if (/^\/\/\s*Data\s*$/i.test(L)) { i++; break; }
+    const m = /^([^:/]+?)\s*:\s*(.*)$/.exec(L); if (!m) continue; const k = m[1].trim().toLowerCase(); hdr[k] = m[2].trim(); const f = /^field(\d+)$/.exec(k); if (f) fields[+f[1] - 1] = m[2].trim(); }
+  const fz = fields.findIndex(f => /^depth/i.test(f || '')), fT = fields.findIndex(f => /^temp/i.test(f || ''));
+  if (fz < 0 || fT < 0) { msgs.push({level: 'error', text: 'No Depth or Temperature field in the header.'}); return null; }
+  const lat = RAW.deg((hdr.latitude || '').replace(/\s+([NS])$/i, '$1')), lon = RAW.deg((hdr.longitude || '').replace(/\s+([EW])$/i, '$1'));
+  const dm = /(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(hdr['date of launch'] || ''), time = dm ? Date.parse(`${dm[3]}-${dm[1].padStart(2, '0')}-${dm[2].padStart(2, '0')}T${(hdr['time of launch'] || '00:00:00').trim()}Z`) : NaN;
+  const rows = []; for (; i < lines.length; i++) { const v = lines[i].trim().split(/\s+/); if (v.length <= Math.max(fz, fT)) continue; const z = RAW.num(v[fz]), T = RAW.num(v[fT]); if (Number.isFinite(z) && Number.isFinite(T) && T > -5 && T < 40) rows.push({depth_m: z, temperature_c: T}); }
+  const id = (hdr['raw data filename'] && !/^OXR\d+_XBT_\d{14}$/.test(hdr['raw data filename']) ? hdr['raw data filename'] : name.replace(/\.edf$/i, '')).replace(/[,\s]+/g, '_');
+  if (hdr['terminal depth']) msgs.push({level: 'info', text: `Probe ${hdr['probe type'] || ''}, terminal depth ${hdr['terminal depth']}. Temperature only.`});
+  return RAW.castFromRows({id, lat, lon, time, file: name, kind: 'XBT .edf', posFrom: Number.isFinite(lat) ? 'EDF header' : ''}, rows);
+};
+
+/* Generic profile CSV (Sound Speed Manager and similar). Position from columns, or asked for in the report. */
+RAW.PROFILE_ALIASES = {
+  depth: ['depth_m', 'depth', 'depsm', 'z', /^depth_?m?$/], pres: ['pressure_dbar', 'pressure', 'pres', 'prdm'],
+  T: ['temperature_c', 'temperature', 'temp', 'temp_c', 't090c', 't', 'water_temperature'], S: ['salinity_psu', 'salinity', 'sal', 'psal', 'sal00'],
+  O: ['oxygen_umol_kg', 'oxygen', 'doxy', 'o2'], lat: ['latitude', 'lat', 'decimallatitude'], lon: ['longitude', 'lon', 'long', 'lng', 'decimallongitude'],
+  time: ['datetime', 'time_utc', 'time', 'date', 'timestamp'], id: ['station_id', 'station', 'cast', 'cast_id', 'profile', 'profile_id']};
+RAW.sniffProfileCsv = text => { const h = RAW.csvRows(text.slice(0, 4000))[0] || []; return RAW.col(h, RAW.PROFILE_ALIASES.depth) >= 0 || RAW.col(h, RAW.PROFILE_ALIASES.pres) >= 0 ? RAW.col(h, RAW.PROFILE_ALIASES.T) >= 0 || RAW.col(h, RAW.PROFILE_ALIASES.S) >= 0 : false; };
+RAW.readProfileCsv = (text, name, msgs, given) => {
+  const rows = RAW.csvRows(text), h = rows[0], A = RAW.PROFILE_ALIASES, c = {}; for (const k in A) c[k] = RAW.col(h, A[k]);
+  const used = Object.entries(c).filter(([, i]) => i >= 0).map(([k, i]) => `${h[i].trim()} → ${k}`); msgs.push({level: 'info', text: 'Columns read by name: ' + used.join(', ') + '.'});
+  const groups = new Map();
+  for (const r of rows.slice(1)) {
+    const id = c.id >= 0 ? (r[c.id] || '').trim() : name.replace(/\.(csv|txt)$/i, ''); let z = RAW.num(r[c.depth]);
+    if (Number.isNaN(z) && c.pres >= 0) z = p2z(RAW.num(r[c.pres]), c.lat >= 0 ? RAW.num(r[c.lat]) : 0);
+    let g = groups.get(id); if (!g) groups.set(id, g = {id, lat: RAW.num(r[c.lat]), lon: RAW.num(r[c.lon]), time: c.time >= 0 ? parseTime(r[c.time]) : NaN, rows: []});
+    g.rows.push({depth_m: Math.abs(z), temperature_c: RAW.num(r[c.T]), salinity_psu: RAW.num(r[c.S]), oxygen_umol_kg: RAW.num(r[c.O])});
+  }
+  return [...groups.values()].map(g => {
+    let lat = g.lat, lon = g.lon, posFrom = Number.isFinite(lat) && Number.isFinite(lon) ? 'columns in the file' : '';
+    if (!posFrom && given && Number.isFinite(given.lat) && Number.isFinite(given.lon)) { lat = given.lat; lon = given.lon; posFrom = 'entered in the load report'; }
+    return RAW.castFromRows({id: g.id, lat, lon, time: g.time, file: name, kind: 'profile CSV', posFrom}, g.rows);
+  });
+};
+
+/* The same cast in several files: keep the richest (most channels, then finest bins). */
+RAW.dedupCasts = casts => {
+  const keep = [], dups = [];
+  const same = (a, b) => Number.isFinite(a.lat) && Number.isFinite(b.lat) && RAW.km(a, b) < 0.2 && (!Number.isFinite(a.time) || !Number.isFinite(b.time) || Math.abs(a.time - b.time) < 30 * 60e3);
+  const score = c => c.channels.length * 1e6 - (Number.isFinite(c.bin) ? c.bin : 99) * 1e3 + c.rows.length * 1e-3;
+  for (const c of casts.slice().sort((a, b) => score(b) - score(a))) { const k = keep.find(x => same(x, c)); if (k) dups.push({cast: c, kept: k}); else keep.push(c); }
+  return {keep, dups};
+};
+RAW.castsToProfilesCsv = casts => {
+  const cols = ['station_id', 'depth_m', 'temperature_c', 'salinity_psu', 'oxygen_umol_kg', 'chlorophyll_mg_m3', 'turbidity_ntu', 'transmission_pct', 'flag'];
+  const L = [cols.join(',')]; for (const c of casts) for (const r of c.rows) L.push(RAW.csvLine([c.id, +r.depth_m.toFixed(3), ...cols.slice(2, 8).map(k => Number.isFinite(r[k]) ? +r[k].toFixed(4) : ''), 'measured']));
+  return L.join('\n') + '\n';
+};
+
+'use strict';
+/* =====================================================================================
+   Stations, dives and tracks: ESRI Shapefile (.shp/.shx/.dbf/.prj), KML, vehicle nav CSV.
+   Points become stations, lines become tracks; a nav CSV with depth becomes a 3D dive.
+   ===================================================================================== */
+RAW.readDbf = u8 => {
+  if (!u8 || u8.length < 32) return [];
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), n = dv.getUint32(4, true), hl = dv.getUint16(8, true), rl = dv.getUint16(10, true), fields = [];
+  for (let o = 32; o + 32 <= hl && u8[o] !== 0x0d; o += 32) fields.push({name: new TextDecoder('latin1').decode(u8.subarray(o, o + 11)).replace(/\0.*$/, '').trim(), type: String.fromCharCode(u8[o + 11]), len: u8[o + 16]});
+  const out = [], dec = new TextDecoder('latin1');
+  for (let r = 0; r < n; r++) { const o = hl + r * rl; if (o + rl > u8.length) break; let p = o + 1; const rec = {};
+    for (const f of fields) { const s = dec.decode(u8.subarray(p, p + f.len)).trim(); rec[f.name] = f.type === 'N' || f.type === 'F' ? RAW.num(s) : s; p += f.len; } out.push(rec); }
+  out.fields = fields.map(f => f.name); return out;
+};
+RAW.readShp = (u8, dbfU8, prjText, name, msgs) => {
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  if (u8.length < 100 || dv.getInt32(0, false) !== 9994) { msgs.push({level: 'error', text: 'Not an ESRI shapefile (.shp).'}); return null; }
+  const type = dv.getInt32(32, true), crs = prjText ? RAW.crsFromWkt(prjText) : null;
+  if (crs && crs.kind === 'unsupported') { msgs.push({level: 'error', text: crs.why[0].toUpperCase() + crs.why.slice(1) + '; export the layer in WGS84 or WGS84 UTM.'}); return null; }
+  const geo = crs || {kind: 'geo', label: 'WGS84 (no .prj)'}; if (!crs) msgs.push({level: 'warn', text: 'No .prj next to the shapefile; coordinates read as WGS84 degrees.'});
+  const conv = (x, y) => RAW.toLatLon(geo, x, y), dbf = RAW.readDbf(dbfU8), feats = [];
+  let o = 100, k = 0;
+  while (o + 8 <= u8.length) { const len = dv.getInt32(o + 4, false) * 2, rec = o + 8, t = dv.getInt32(rec, true);
+    if ([1, 11, 21].includes(t)) { const p = conv(dv.getFloat64(rec + 4, true), dv.getFloat64(rec + 12, true)); feats.push({kind: 'point', pts: [p], z: t === 11 ? dv.getFloat64(rec + 20, true) : NaN, attr: dbf[k] || {}}); }
+    else if ([3, 13, 23, 5, 15, 25].includes(t)) { const np = dv.getInt32(rec + 36, true), nPts = dv.getInt32(rec + 40, true), parts = [];
+      for (let q = 0; q < np; q++) parts.push(dv.getInt32(rec + 44 + q * 4, true)); const base = rec + 44 + np * 4, pts = [];
+      for (let q = 0; q < nPts; q++) pts.push(conv(dv.getFloat64(base + q * 16, true), dv.getFloat64(base + q * 16 + 8, true)));
+      feats.push({kind: [5, 15, 25].includes(t) ? 'polygon' : 'line', pts, attr: dbf[k] || {}}); }
+    o = rec + len; k++; }
+  const kinds = {1: 'Point', 11: 'PointZ', 21: 'PointM', 3: 'PolyLine', 13: 'PolyLineZ', 23: 'PolyLineM', 5: 'Polygon', 15: 'PolygonZ', 25: 'PolygonM'};
+  msgs.push({level: 'info', text: `${plural(feats.length, 'feature')} (${kinds[type] || 'type ' + type}), ${geo.label}${dbf.fields ? `; attributes: ${dbf.fields.join(', ')}` : ''}.`});
+  if (feats.some(f => f.kind === 'polygon')) msgs.push({level: 'info', text: 'Polygons are listed but not drawn.'});
+  return {feats, fields: dbf.fields || []};
+};
+// first id-like attribute: name, id, station, dive, lowering ...
+RAW.idField = fields => { const pri = [/^name$/i, /^(station|dive|lowering)(_?(id|name))?$/i, /^id$/i, /(name|id)$/i, /label/i]; for (const re of pri) { const f = fields.find(x => re.test(x)); if (f) return f; } return fields[0]; };
+RAW.layerType = name => /lowering|dive|rov|hov|sub/i.test(name) ? 'dive' : /ctd|cast/i.test(name) ? 'CTD' : /xbt/i.test(name) ? 'XBT' : /edna|sample/i.test(name) ? 'eDNA' : /waypoint|wp/i.test(name) ? 'waypoint' : 'other';
+
+RAW.readKml = (text, name, msgs) => {
+  if (!/<kml[\s>]/i.test(text)) { msgs.push({level: 'error', text: 'Not KML: no <kml> element.'}); return null; }
+  const feats = [], pm = /<Placemark[\s>][\s\S]*?<\/Placemark>/gi; let m;
+  const coords = s => s.trim().split(/\s+/).map(t => t.split(',').map(Number)).filter(a => a.length >= 2 && a.every(Number.isFinite)).map(a => ({lon: a[0], lat: a[1], z: a[2]}));
+  while ((m = pm.exec(text))) { const b = m[0], nm = (/<name>([\s\S]*?)<\/name>/i.exec(b) || [])[1]; const pname = nm ? nm.replace(/<!\[CDATA\[|\]\]>/g, '').trim() : '';
+    let g; if ((g = /<Point[\s>][\s\S]*?<coordinates>([\s\S]*?)<\/coordinates>/i.exec(b))) feats.push({kind: 'point', pts: coords(g[1]), attr: {Name: pname}});
+    const ls = /<LineString[\s>][\s\S]*?<coordinates>([\s\S]*?)<\/coordinates>/gi; while ((g = ls.exec(b))) feats.push({kind: 'line', pts: coords(g[1]), attr: {Name: pname}});
+    if (/<Polygon[\s>]/i.test(b)) feats.push({kind: 'polygon', pts: [], attr: {Name: pname}}); }
+  msgs.push({level: 'info', text: `${plural(feats.filter(f => f.kind === 'point').length, 'point')}, ${plural(feats.filter(f => f.kind === 'line').length, 'line')}${feats.some(f => f.kind === 'polygon') ? ', polygons listed but not drawn' : ''}.`});
+  return {feats, fields: ['Name']};
+};
+
+/* Vehicle nav CSV: time, lat, lon, depth (heading optional) -> a dive track with depth. */
+RAW.NAV_ALIASES = {time: ['time_utc', 'time', 'datetime', 'timestamp', 'ts', 'date_time'], lat: ['latitude', 'lat', 'vehicle_latitude', 'rov_lat'], lon: ['longitude', 'lon', 'long', 'lng', 'vehicle_longitude', 'rov_lon'],
+  depth: ['depth_m', 'depth', 'vehicle_depth', 'rov_depth', 'z'], heading: ['heading', 'hdg', 'heading_deg']};
+RAW.sniffNavCsv = text => { const h = RAW.csvRows(text.slice(0, 3000))[0] || [], A = RAW.NAV_ALIASES; return ['time', 'lat', 'lon', 'depth'].every(k => RAW.col(h, A[k]) >= 0) && RAW.col(h, ['temperature', 'temp', 'salinity']) < 0 && RAW.col(h, ['scientificname', 'scientific_name']) < 0; };
+RAW.readNavCsv = (text, name, msgs) => {
+  const rows = RAW.csvRows(text), h = rows[0], c = {}; for (const k in RAW.NAV_ALIASES) c[k] = RAW.col(h, RAW.NAV_ALIASES[k]);
+  const pts = []; let neg = 0;
+  for (const r of rows.slice(1)) { const t = parseTime(r[c.time]), lat = RAW.num(r[c.lat]), lon = RAW.num(r[c.lon]); let z = RAW.num(r[c.depth]);
+    if (!Number.isFinite(t) || !Number.isFinite(lat) || !Number.isFinite(lon)) continue; if (z < 0) neg++; pts.push({t, lat, lon, depth: z, heading: RAW.num(r[c.heading])}); }
+  if (neg > pts.length / 2) { for (const p of pts) p.depth = -p.depth; msgs.push({level: 'info', text: 'Depth stored negative; read as positive down.'}); }
+  pts.sort((a, b) => a.t - b.t);
+  const nm = (/(DIVE|LOWERING|L|D)[-_ ]?\d+/i.exec(name) || [name.replace(/\.(csv|txt)$/i, '')])[0];
+  const zs = pts.map(p => p.depth).filter(Number.isFinite);
+  msgs.push({level: 'info', text: `${plural(pts.length, 'nav record')}, ${fmtTime(pts[0] && pts[0].t)} to ${fmtTime(pts.length && pts[pts.length - 1].t)} UTC, depth ${zs.length ? RAW.fmtRange(Math.min(...zs), Math.max(...zs)) : '–'} m.`});
+  return {name: nm.toUpperCase(), file: name, pts};
+};
+
+'use strict';
+/* =====================================================================================
+   Biology: Sealog event exports (CSV, or JSON event + aux data) and Darwin Core
+   occurrence CSVs. Every record becomes value_type=presence and keeps its source id.
+   Position: aux vehicle nav on the event, else the nearest vehicle nav fix within 60 s,
+   else "no position". The ship's surface position is never used as a depth.
+   ===================================================================================== */
+RAW.BIO_VALUES = ['SAMPLE', 'SPECIMEN', 'OBSERVATION', 'BIO', 'ANIMAL', 'CORAL', 'FISH', 'SPONGE', 'TAXON', 'ORGANISM'];
+RAW.SEALOG_ALIASES = {
+  id: ['id', 'event_id', '_id'], ts: ['ts', 'timestamp', 'time', 'event_time', 'datetime'], value: ['event_value', 'event', 'value', 'event_type'],
+  free: ['event_free_text', 'free_text', 'comment'], taxon: ['event_option_taxon', 'taxon', 'event_option_species', 'scientific_name', 'event_option_scientific_name'],
+  sample: ['event_option_sample_id', 'sample_id', 'event_option_sample'], comment: ['event_option_event_comment', 'event_comment'],
+  vlat: ['vehiclerealtimenavdata_latitude_value', 'vehicle_latitude', 'rov_latitude', /^vehicle.*_latitude(_value)?$/], vlon: ['vehiclerealtimenavdata_longitude_value', 'vehicle_longitude', 'rov_longitude', /^vehicle.*_longitude(_value)?$/],
+  vdep: ['vehiclerealtimenavdata_depth_value', 'vehicle_depth', 'rov_depth', /^vehicle.*_depth(_value)?$/],
+  slat: ['vesselrealtimenavdata_latitude_value', 'vessel_latitude', 'ship_latitude', /^vessel.*_latitude(_value)?$/], slon: ['vesselrealtimenavdata_longitude_value', 'vessel_longitude', 'ship_longitude', /^vessel.*_longitude(_value)?$/]};
+RAW.SEALOG_REQUIRED = ['id', 'ts', 'value'];
+RAW.sniffSealogCsv = text => { const h = RAW.csvRows(text.slice(0, 4000))[0] || []; return RAW.col(h, RAW.SEALOG_ALIASES.value) >= 0 && RAW.col(h, RAW.SEALOG_ALIASES.ts) >= 0 && (h.some(x => /event_|realtimenavdata/i.test(x))); };
+RAW.sniffSealogJson = text => /^\s*\[\s*\{/.test(text) && /"event_value"|"data_source"\s*:/.test(text.slice(0, 4000));
+
+/* Rows of a Sealog CSV as plain events. mapping: {field: column header} chosen in the report when aliases fail. */
+RAW.readSealogCsv = (text, name, msgs, mapping) => {
+  const rows = RAW.csvRows(text), h = rows[0], A = RAW.SEALOG_ALIASES, c = {};
+  for (const k in A) c[k] = mapping && mapping[k] ? h.indexOf(mapping[k]) : RAW.col(h, A[k]);
+  const missing = RAW.SEALOG_REQUIRED.filter(k => c[k] < 0);
+  if (missing.length) { msgs.push({level: 'error', text: `Columns not recognised for ${missing.join(', ')}. Choose them below.`}); return {needsMapping: {file: name, missing, headers: h}}; }
+  const events = rows.slice(1).filter(r => r.length > 1).map(r => {
+    const g = k => c[k] >= 0 ? (r[c[k]] || '').trim() : '';
+    return {id: g('id'), ts: parseTime(g('ts')), value: g('value').toUpperCase(), free: g('free'), taxon: g('taxon'), sample: g('sample'), comment: g('comment'),
+      vlat: RAW.num(g('vlat')), vlon: RAW.num(g('vlon')), vdep: RAW.num(g('vdep')), slat: RAW.num(g('slat')), slon: RAW.num(g('slon')), file: name};
+  });
+  return {events};
+};
+/* Sealog JSON: an event-only export, an aux-data export, or events with aux_data embedded. */
+RAW.readSealogJson = (text, name, msgs) => {
+  let arr; try { arr = JSON.parse(text); } catch (e) { msgs.push({level: 'error', text: 'Not valid JSON: ' + e.message}); return null; }
+  if (!Array.isArray(arr)) { msgs.push({level: 'error', text: 'Expected a list of events.'}); return null; }
+  if (arr.length && arr[0].data_source && arr[0].event_id) return {aux: arr};
+  const events = arr.map(e => { const o = {}; for (const x of e.event_options || []) o[RAW.norm(x.event_option_name)] = x.event_option_value;
+    const ev = {id: e.id || e._id, ts: parseTime(e.ts), value: String(e.event_value || '').toUpperCase(), free: e.event_free_text || '', taxon: o.taxon || o.species || o.scientific_name || '', sample: o.sample_id || '', comment: o.event_comment || '', file: name,
+      vlat: NaN, vlon: NaN, vdep: NaN, slat: NaN, slon: NaN};
+    if (Array.isArray(e.aux_data)) RAW.applyAux(ev, e.aux_data); return ev; });
+  return {events};
+};
+RAW.applyAux = (ev, auxList) => {
+  for (const a of auxList) { const d = {}; for (const x of a.data_array || []) d[RAW.norm(x.data_name)] = RAW.num(x.data_value);
+    if (/vehicle|rov|hov|sub/i.test(a.data_source)) { if (Number.isFinite(d.latitude)) { ev.vlat = d.latitude; ev.vlon = d.longitude; } if (Number.isFinite(d.depth)) ev.vdep = d.depth; }
+    else if (/vessel|ship/i.test(a.data_source)) { if (Number.isFinite(d.latitude)) { ev.slat = d.latitude; ev.slon = d.longitude; } } }
+};
+/* Biology or not: by event value, or by a taxon option. overrides: {EVENT_VALUE: 'bio'|'other'} from the report. */
+RAW.isBioEvent = (e, overrides) => { const o = overrides && overrides[e.value]; if (o) return o === 'bio'; return RAW.BIO_VALUES.includes(e.value) || !!e.taxon; };
+RAW.taxonOf = e => { if (e.taxon) return e.taxon; const m = /^[A-Za-z0-9]+_\d{3,5}_([A-Z][a-z]+(?:[_ ][a-z]+)?)$/.exec(e.sample || ''); return m ? m[1].replace('_', ' ') : ''; };
+
+/* Place each biology event. dives: [{name, pts: [{t, lat, lon, depth}]}] from vehicle nav files. */
+RAW.placeEvents = (events, dives) => {
+  const fixes = dives.flatMap(d => d.pts.map(p => ({...p, dive: d.name}))).sort((a, b) => a.t - b.t);
+  const nearest = t => { if (!fixes.length || !Number.isFinite(t)) return null; let lo = 0, hi = fixes.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (fixes[m].t < t) lo = m; else hi = m; }
+    const best = Math.abs(fixes[lo].t - t) <= Math.abs(fixes[hi].t - t) ? fixes[lo] : fixes[hi]; return Math.abs(best.t - t) <= 60e3 ? best : null; };
+  return events.map(e => {
+    const r = {id: e.id, value: e.value, ts: e.ts, taxon: RAW.taxonOf(e), sample: e.sample, file: e.file, note: e.comment || e.free};
+    if (Number.isFinite(e.vlat) && Number.isFinite(e.vlon) && Number.isFinite(e.vdep)) Object.assign(r, {lat: e.vlat, lon: e.vlon, depth: e.vdep, posFrom: 'aux nav'});
+    else { const f = nearest(e.ts);
+      if (f && Number.isFinite(f.depth)) Object.assign(r, {lat: f.lat, lon: f.lon, depth: f.depth, posFrom: 'nav time match', dt: Math.abs(f.t - e.ts) / 1000, dive: f.dive});
+      else if (Number.isFinite(e.vlat) || Number.isFinite(e.slat)) Object.assign(r, {lat: Number.isFinite(e.vlat) ? e.vlat : e.slat, lon: Number.isFinite(e.vlat) ? e.vlon : e.slon, depth: NaN, posFrom: Number.isFinite(e.vlat) ? 'aux nav, no depth' : 'vessel nav only', depthUnknown: true});
+      else Object.assign(r, {lat: NaN, lon: NaN, depth: NaN, posFrom: 'no position'}); }
+    return r;
+  });
+};
+
+/* Darwin Core occurrence CSV. */
+RAW.sniffOccurrenceCsv = text => { const h = RAW.csvRows(text.slice(0, 3000))[0] || []; return RAW.col(h, ['scientificname', 'scientific_name']) >= 0 && RAW.col(h, ['decimallatitude', 'latitude', 'lat']) >= 0; };
+RAW.readOccurrenceCsv = (text, name, msgs) => {
+  const rows = RAW.csvRows(text), h = rows[0], c = {id: RAW.col(h, ['occurrenceid', 'id', 'catalognumber', 'eventid']), t: RAW.col(h, ['eventdate', 'date', 'time_utc']), lat: RAW.col(h, ['decimallatitude', 'latitude', 'lat']),
+    lon: RAW.col(h, ['decimallongitude', 'longitude', 'lon']), z0: RAW.col(h, ['minimumdepthinmeters', 'depth', 'depth_m']), z1: RAW.col(h, ['maximumdepthinmeters']), name: RAW.col(h, ['scientificname', 'scientific_name']),
+    grp: RAW.col(h, ['phylum', 'class', 'taxon_group']), basis: RAW.col(h, ['basisofrecord'])};
+  const out = rows.slice(1).filter(r => r.length > 1).map((r, i) => { const z0 = RAW.num(r[c.z0]), z1 = RAW.num(r[c.z1]); const z = Number.isFinite(z0) && Number.isFinite(z1) ? (z0 + z1) / 2 : Number.isFinite(z0) ? z0 : z1;
+    return {id: c.id >= 0 && r[c.id] ? r[c.id].trim() : `${name}#${i + 1}`, ts: parseTime(r[c.t]), lat: RAW.num(r[c.lat]), lon: RAW.num(r[c.lon]), depth: z, taxon: (r[c.name] || '').trim(), group: c.grp >= 0 ? (r[c.grp] || '').trim() : '',
+      posFrom: 'occurrence', depthUnknown: !Number.isFinite(z), file: name, method: c.basis >= 0 && r[c.basis] ? r[c.basis].trim() : 'occurrence record'}; });
+  msgs.push({level: 'info', text: `${plural(out.length, 'occurrence')}${out.some(o => o.depthUnknown) ? `, ${out.filter(o => o.depthUnknown).length} without depth` : ''}.`});
+  return out;
+};
+RAW.GROUP_GUESS = [[/coral|scleractinia|antipath|stylaster|desmophyll|leptoseris|acropora|porites|pocillopora/i, 'Corals'], [/fish|chromis|centropyge|anthias|serranid|gobi/i, 'Fishes'], [/sponge|porifera/i, 'Sponges'], [/crab|chaceon|shrimp|decapod|crustac/i, 'Crustaceans'], [/tridacna|mollus|gastropod|bivalv/i, 'Molluscs']];
+RAW.guessGroup = (taxon, hint) => { const s = (hint || '') + ' ' + (taxon || ''); for (const [re, g] of RAW.GROUP_GUESS) if (re.test(s)) return g; return ''; };
+
+'use strict';
+/* =====================================================================================
+   Raw folder -> locked format. Walks every file, picks a reader by extension and then by
+   content, converts what it can into the format-1 texts (dataset.json, bathymetry.asc,
+   profiles.csv, stations.csv, track.csv, biology.csv, and .cnv passed through), and keeps
+   what the locked format has no column for in `ext` (dive tracks, bottles, positions).
+   ===================================================================================== */
+const READER_LIST = [
+  ['Seafloor', 'GeoTIFF (float/int, strips or tiles, none/LZW/DEFLATE; WGS84 or UTM), Esri ASCII .asc, with .tfw/.prj', '.grd, .sd, .statgrid, .nc, BAG, BigTIFF, RGB pictures'],
+  ['Physics and chemistry', 'Sea-Bird .cnv, RBR Ruskin _data.txt + _metadata.txt, XBT .edf, profile CSVs (Sound Speed Manager and similar)', 'RBR .rsk'],
+  ['Bottles', 'Sea-Bird .btl, shown as discrete points', ''],
+  ['Biology', 'Sealog event exports (CSV, JSON + aux data), Darwin Core occurrence CSV', ''],
+  ['Stations and track', 'Shapefile points and lines (WGS84 or UTM), KML, vehicle nav CSV', '.kmz (unzip it), other projections'],
+];
+RAW.UNSUPPORTED_EXT = {grd: 'GMT/netCDF grid', sd: 'Fledermaus SD', statgrid: 'statistics grid', nc: 'netCDF', bag: 'BAG', csar: 'CARIS CSAR', rsk: 'RBR Ruskin database (export as text from Ruskin)', kmz: 'zipped KML (unzip it to .kml)', xtf: 'side-scan XTF', all: 'Kongsberg raw .all', s7k: 'Reson .s7k', gsf: 'GSF'};
+RAW.SIDECAR = /\.(tfw|tifw|prj|shx|dbf|cpg|sbn|sbx|aux\.xml|ovr|xml|qmd)$/i;
+
+RAW.readAscRaster = (text, name, prj, msgs) => {
+  const lines = text.split(/\r?\n/), h = {}; let i = 0;
+  for (; i < lines.length; i++) { const m = /^\s*([a-zA-Z_]+)\s+(-?[\d.eE+-]+)\s*$/.exec(lines[i]); if (!m) break; h[m[1].toLowerCase()] = +m[2]; }
+  const W = h.ncols, H = h.nrows, cell = h.cellsize || h.dx, dyc = h.cellsize || h.dy || h.dx; if (!W || !H || !cell) { msgs.push({level: 'error', text: 'Not an Esri ASCII grid: ncols, nrows or cellsize missing.'}); return null; }
+  const x0 = 'xllcenter' in h ? h.xllcenter - cell / 2 : h.xllcorner, yll = 'yllcenter' in h ? h.yllcenter - dyc / 2 : h.yllcorner, nod = h.nodata_value;
+  const data = new Float32Array(W * H).fill(NaN); let k = 0;
+  for (; i < lines.length && k < W * H; i++) for (const t of lines[i].trim().split(/\s+/)) { if (t === '') continue; const v = +t; data[k++] = v === nod || !Number.isFinite(v) ? NaN : v; }
+  let crs = prj ? RAW.crsFromWkt(prj) : null; if (crs && crs.kind === 'unsupported') { msgs.push({level: 'error', text: crs.why + '.'}); return null; }
+  if (!crs) crs = Math.abs(x0) <= 360 && Math.abs(yll) <= 90 ? {kind: 'geo', label: 'WGS84 degrees'} : null;
+  if (!crs) { msgs.push({level: 'error', text: 'Coordinates are not degrees and there is no .prj to say which projection.'}); return null; }
+  const med = RAW.median(Array.from({length: Math.min(20000, data.length)}, (_, q) => data[Math.floor(q * data.length / Math.min(20000, data.length))]));
+  if (med > 0) { for (let q = 0; q < data.length; q++) data[q] = -data[q]; msgs.push({level: 'warn', text: `The median value is positive (${fmt(med, 0)}), so the grid stores depths positive down. The sign was flipped.`}); }
+  const affine = {x0, dx: cell, y0: yll + H * dyc, dy: -dyc}, res = crs.kind === 'utm' ? cell : cell * 111320 * Math.cos((yll + H * dyc / 2) * Math.PI / 180);
+  const bbox = RAW.bbox([[0, 0], [W, 0], [0, H], [W, H]].map(([a, b]) => RAW.toLatLon(crs, x0 + a * cell, affine.y0 - b * dyc)));
+  msgs.push({level: 'info', text: `${W} × ${H} cells, ${crs.label}, ~${fmt(res, res < 10 ? 1 : 0)} m cells.`});
+  return {name, W, H, data, affine, crs, res, bbox};
+};
+
+/* What kind of file is this? By extension first, then by a look at the first few KB. */
+RAW.kindOf = async (it, siblings) => {
+  const p = it.path, n = p.split('/').pop(), lo = n.toLowerCase(), ext = (/\.([a-z0-9]+)$/i.exec(lo) || [])[1] || '';
+  if (n.startsWith('.') || /^__macosx\//i.test(p) || /(^|\/)thumbs\.db$/i.test(p)) return {kind: 'skip', why: 'system file'};
+  if (RAW.MEDIA.test(lo)) return {kind: 'media', why: 'photo, video or audio; not read'};
+  if (RAW.UNSUPPORTED_EXT[ext]) return {kind: 'unsupported', why: `Recognised as ${RAW.UNSUPPORTED_EXT[ext]}, not supported. ${['grd', 'sd', 'statgrid', 'nc', 'bag', 'csar'].includes(ext) ? 'Export it as GeoTIFF.' : ''}`.trim()};
+  if (ext === 'tif' || ext === 'tiff') return {kind: 'tiff'};
+  if (ext === 'asc') return {kind: 'asc'};
+  if (ext === 'cnv') return {kind: 'cnv'};
+  if (ext === 'btl') return {kind: 'btl'};
+  if (ext === 'edf') return {kind: 'edf'};
+  if (ext === 'shp') return {kind: 'shp'};
+  if (ext === 'kml') return {kind: 'kml'};
+  if (/_metadata\.txt$/i.test(lo) && siblings.has(lo.replace(/_metadata\.txt$/, '_data.txt'))) return {kind: 'sidecar', of: n.replace(/_metadata\.txt$/i, '_data.txt')};
+  if (/_data\.txt$/i.test(lo)) return {kind: 'rbr'};
+  if (RAW.SIDECAR.test(lo)) { const base = lo.replace(RAW.SIDECAR, ''); const of = ['.tif', '.tiff', '.shp', '.asc'].map(e => base + e).find(x => siblings.has(x)); return of ? {kind: 'sidecar', of} : {kind: 'ignored', why: 'a sidecar file with no matching grid or shapefile'}; }
+  if (ext === 'csv' || ext === 'txt' || ext === 'tsv' || ext === 'json') {
+    if (it.file.size > 400e6) return {kind: 'ignored', why: 'over 400 MB; too large to read as text'};
+    let head; try { head = RAW.decode(new Uint8Array(await it.file.slice(0, 6000).arrayBuffer())); } catch (e) { return {kind: 'unreadable', why: RAW.readError(e)}; }
+    if (ext === 'json') return RAW.sniffSealogJson(head) ? {kind: 'sealog-json'} : {kind: 'ignored', why: 'JSON, not a Sealog export'};
+    if (RAW.sniffSealogCsv(head)) return {kind: 'sealog-csv'};
+    if (RAW.sniffOccurrenceCsv(head)) return {kind: 'occurrence'};
+    if (RAW.sniffNavCsv(head)) return {kind: 'nav'};
+    if (RAW.sniffProfileCsv(head)) return {kind: 'profile-csv'};
+    return {kind: 'ignored', why: 'text file with no recognised columns'};
+  }
+  return {kind: 'ignored', why: 'file type not recognised'};
+};
+RAW.readError = e => e && (e.name === 'NotFoundError' || e.name === 'NotReadableError') ? 'The browser could not open this file. It may have moved since it was chosen, or its full path is longer than Windows allows (260 characters); move the folder higher up and choose it again.' : 'Could not read: ' + (e && e.message || e) + '.';
+RAW.KIND_SLOT = {tiff: 'seafloor', asc: 'seafloor', cnv: 'physics + chemistry', btl: 'physics + chemistry', edf: 'physics', rbr: 'physics + chemistry', 'profile-csv': 'physics', shp: 'stations', kml: 'stations', nav: 'stations', 'sealog-csv': 'biology', 'sealog-json': 'biology', occurrence: 'biology'};
+RAW.KIND_LABEL = {tiff: 'GeoTIFF', asc: 'Esri ASCII grid', cnv: 'Sea-Bird .cnv', btl: 'Sea-Bird bottles', edf: 'XBT .edf', rbr: 'RBR export', 'profile-csv': 'profile CSV', shp: 'shapefile', kml: 'KML', nav: 'vehicle nav', 'sealog-csv': 'Sealog CSV', 'sealog-json': 'Sealog JSON', occurrence: 'Darwin Core occurrences', sidecar: 'sidecar', media: 'media', unsupported: 'not supported', unreadable: 'unreadable', ignored: 'not recognised', skip: 'system file'};
+
+/* Does this file list look like a raw cruise folder rather than a format-1 folder? */
+RAW.isRawFolder = list => !list.some(it => /(^|\/)dataset\.json$/i.test(it.path));
+
+/* The conversion. opts: {name, exclude: Set(path), positions: {path: {lat, lon}}, mapping: {path: {field: header}}, classes: {VALUE: 'bio'|'other'}, onProgress(done, total, path), cancelled()} */
+RAW.convert = async (list, opts = {}) => {
+  const exclude = opts.exclude || new Set(), files = [], siblings = new Set(list.map(it => it.path.toLowerCase().split('/').pop()));
+  const byBase = new Map(list.map(it => [it.path.toLowerCase().split('/').pop(), it]));
+  const text = async it => RAW.decode(new Uint8Array(await it.file.arrayBuffer()));
+  for (const it of list) { const k = await RAW.kindOf(it, siblings); files.push({path: it.path, name: it.path.split('/').pop(), size: it.file.size, ...k, slot: RAW.KIND_SLOT[k.kind] || null, state: k.kind === 'media' || k.kind === 'ignored' || k.kind === 'skip' ? 'ignored' : k.kind === 'unsupported' || k.kind === 'unreadable' ? 'rejected' : k.kind === 'sidecar' ? 'sidecar' : 'used', msgs: k.why ? [{level: k.kind === 'unsupported' || k.kind === 'unreadable' ? 'error' : 'info', text: k.why[0].toUpperCase() + k.why.slice(1) + (/[.)]$/.test(k.why) ? '' : '.')}] : k.of ? [{level: 'info', text: 'Read with ' + k.of + '.'}] : [], summary: '', it}); }
+  const rasters = [], casts = [], bottles = [], points = [], lines = [], dives = [], events = [], aux = [], occ = [], needs = {positions: [], mapping: []}, cnvText = new Map();
+  let synthetic = 0, readCount = 0;
+  const work = files.filter(f => f.state === 'used'), total = work.length;
+  for (const f of files) if (exclude.has(f.path) && f.state === 'used') { f.state = 'excluded'; f.msgs.push({level: 'info', text: 'Unticked; not read.'}); }
+  for (const f of work) {
+    if (opts.cancelled && opts.cancelled()) return {cancelled: true};
+    if (opts.onProgress) { opts.onProgress(readCount, total, f.path); await new Promise(r => setTimeout(r, 0)); }
+    readCount++;
+    if (f.state === 'excluded') continue;
+    const m = f.msgs, side = ext => { const b = byBase.get(f.name.toLowerCase().replace(/\.[a-z0-9]+$/i, ext)); return b && !exclude.has(b.path) ? b : null; };
+    try {
+      if (f.kind === 'tiff') {
+        if (f.size > 1.5e9) { f.state = 'rejected'; m.push({level: 'error', text: 'Over 1.5 GB; export a smaller or decimated grid.'}); continue; }
+        const tfw = side('.tfw') || side('.tifw'), prj = side('.prj');
+        const r = await RAW.readTiff(new Uint8Array(await f.it.file.arrayBuffer()), f.name, {tfw: tfw ? await text(tfw) : undefined, prj: prj ? await text(prj) : undefined}, m);
+        if (r) { rasters.push(r); f.summary = `~${fmt(r.res, 0)} m grid, ${RAW.fmtBbox(r.bbox)}`; f.raster = r; } else f.state = 'rejected';
+      } else if (f.kind === 'asc') { const prj = side('.prj'); const r = RAW.readAscRaster(await text(f.it), f.name, prj ? await text(prj) : null, m); if (r) { rasters.push(r); f.summary = `~${fmt(r.res, 0)} m grid, ${RAW.fmtBbox(r.bbox)}`; f.raster = r; } else f.state = 'rejected'; }
+      else {
+        const t = await text(f.it); if (RAW.synthetic(t)) synthetic++;
+        if (f.kind === 'cnv') { const r = RAW.cnvMeta(t, f.name); m.push(...r.msgs.filter(x => x.level !== 'info')); if (r.cast) { r.cast.path = f.path; casts.push(r.cast); cnvText.set(r.cast, t); f.cast = r.cast; } else f.state = 'rejected'; }
+        else if (f.kind === 'btl') { const b = RAW.readBtl(t, f.name, m); if (b) { bottles.push(b); f.summary = `${b.id}: ${plural(b.bottles.length, 'bottle')} at ${b.bottles.map(x => fmtInt(x.depth_m)).join(', ')} m`; } else f.state = 'rejected'; }
+        else if (f.kind === 'rbr') { const mt = byBase.get(f.name.toLowerCase().replace(/_data\.txt$/, '_metadata.txt')); const c = RAW.readRbr(t, mt && !exclude.has(mt.path) ? await text(mt) : '', f.name, m); if (c) { c.path = f.path; casts.push(c); f.cast = c; } else f.state = 'rejected'; }
+        else if (f.kind === 'edf') { const c = RAW.readEdf(t, f.name, m); if (c) { c.path = f.path; casts.push(c); f.cast = c; } else f.state = 'rejected'; }
+        else if (f.kind === 'profile-csv') { const cs = RAW.readProfileCsv(t, f.name, m, (opts.positions || {})[f.path]); for (const c of cs) { c.path = f.path; casts.push(c); } f.casts = cs; }
+        else if (f.kind === 'shp') { const dbf = side('.dbf'), prj = side('.prj'); const r = RAW.readShp(new Uint8Array(await f.it.file.arrayBuffer()), dbf ? new Uint8Array(await dbf.file.arrayBuffer()) : null, prj ? await text(prj) : null, f.name, m); if (r) RAW.collectFeatures(r, f, points, lines); else f.state = 'rejected'; }
+        else if (f.kind === 'kml') { const r = RAW.readKml(t, f.name, m); if (r) RAW.collectFeatures(r, f, points, lines); else f.state = 'rejected'; }
+        else if (f.kind === 'nav') { const d = RAW.readNavCsv(t, f.name, m); if (d.pts.length) { dives.push(d); f.summary = `${d.name}: ${plural(d.pts.length, 'fix', 'fixes')}`; } else { f.state = 'rejected'; m.push({level: 'error', text: 'No rows with time, position and depth.'}); } }
+        else if (f.kind === 'sealog-csv') { const r = RAW.readSealogCsv(t, f.name, m, (opts.mapping || {})[f.path]); if (r.needsMapping) { needs.mapping.push({...r.needsMapping, path: f.path}); f.state = 'rejected'; } else { const dupN = r.events.filter(e => events.some(x => x.id === e.id)).length; events.push(...r.events); f.summary = plural(r.events.length, 'event'); if (dupN) m.push({level: 'info', text: `${plural(dupN, 'event')} also in another Sealog export; each event is counted once.`}); } }
+        else if (f.kind === 'sealog-json') { const r = RAW.readSealogJson(t, f.name, m); if (!r) f.state = 'rejected'; else if (r.aux) { aux.push(...r.aux); f.summary = `${plural(r.aux.length, 'aux record')} (positions for events)`; } else { const dupN = r.events.filter(e => events.some(x => x.id === e.id)).length; events.push(...r.events); f.summary = plural(r.events.length, 'event'); if (dupN) m.push({level: 'info', text: `${plural(dupN, 'event')} also in another Sealog export; each event is counted once.`}); } }
+        else if (f.kind === 'occurrence') { const r = RAW.readOccurrenceCsv(t, f.name, m); occ.push(...r); f.summary = plural(r.length, 'record'); }
+      }
+    } catch (e) { f.state = 'rejected'; m.push({level: 'error', text: RAW.readError(e)}); }
+  }
+  if (opts.onProgress) opts.onProgress(total, total, '');
+
+  /* --- seafloor */
+  const out = new Map(), ext = {bottles: [], dives: [], bio: [], footprints: [], castInfo: {}, dups: [], unplaced: []};
+  let grid = null;
+  if (rasters.length) { const gm = []; grid = RAW.mosaic(rasters, gm); out.set('bathymetry.asc', RAW.gridToAsc(grid)); ext.footprints = rasters.map(r => ({name: r.name, res: r.res, bbox: r.bbox}));
+    const host = files.find(f => f.raster === rasters.slice().sort((a, b) => a.res - b.res)[0]); if (host) host.msgs.push(...gm); }
+
+  /* --- casts: dedup, then .cnv pass through and the rest into profiles.csv */
+  for (const c of casts) if (!Number.isFinite(c.lat) || !Number.isFinite(c.lon)) {
+    const f = files.find(x => x.path === c.path);
+    if (f.kind === 'profile-csv') { needs.positions.push({path: c.path, id: c.id}); f.msgs.push({level: 'warn', text: `${c.id} has no position. Enter one below to use it.`}); }
+    else f.msgs.push({level: 'error', text: `${c.id} has no position (no header latitude/longitude).`});
+  }
+  const placed = casts.filter(c => Number.isFinite(c.lat) && Number.isFinite(c.lon) && c.rows.length);
+  const {keep, dups} = RAW.dedupCasts(placed);
+  for (const d of dups) { const f = files.find(x => x.path === d.cast.path); f.msgs.push({level: 'info', text: `${d.cast.id} repeats ${d.kept.id} from ${d.kept.file} (same place and time); the richer copy (${d.kept.channels.join(', ')}) is kept.`}); ext.dups.push({id: d.cast.id, file: d.cast.file, kept: d.kept.id, keptFile: d.kept.file}); if (f.state === 'used' && !(f.casts && f.casts.some(c => keep.includes(c)))) f.state = 'duplicate'; }
+  const ids = new Set(); for (const c of keep) { let id = c.id, k = 2; while (ids.has(id)) id = c.id + '_' + k++; c.id = id; ids.add(id); }
+  for (const c of keep) {
+    const f = files.find(x => x.path === c.path); const s = `${c.id}: ${RAW.fmtRange(c.zmin, c.zmax)} m, ${c.channels.join(', ')}, ${fmtLat(c.lat)} ${fmtLon(c.lon)}${c.posFrom ? ` (position from ${c.posFrom})` : ''}`; f.summary = f.summary ? f.summary + '; ' + s : s;
+    ext.castInfo[c.id] = {file: c.file, kind: c.kind, posFrom: c.posFrom, bin: c.bin};
+  }
+  const cnvKeep = keep.filter(c => cnvText.has(c)), csvKeep = keep.filter(c => !cnvText.has(c));
+  for (const c of cnvKeep) out.set(c.file.toLowerCase().endsWith('.cnv') ? c.file : c.file + '.cnv', cnvText.get(c));
+  if (csvKeep.length) out.set('profiles.csv', RAW.castsToProfilesCsv(csvKeep));
+
+  /* --- bottles: discrete points, never a line */
+  for (const b of bottles) for (const x of b.bottles) ext.bottles.push({cast: b.id, file: b.file, lat: b.lat, lon: b.lon, time: b.time, sample_type: 'bottle', ...x});
+
+  /* --- stations: casts, points from shapefiles and KML, dives */
+  const st = []; const seen = new Set();
+  const addSt = (id, type, time, lat, lon, label) => { if (!id || seen.has(id) || !Number.isFinite(lat) || !Number.isFinite(lon)) return; seen.add(id); st.push([id, type, RAW.iso(time), +lat.toFixed(7), +lon.toFixed(7), label]); };
+  for (const c of keep) addSt(c.id, c.kind === 'XBT .edf' ? 'XBT' : 'CTD', c.time, c.lat, c.lon, `${c.kind}${c.posFrom ? ', position from ' + c.posFrom : ''}`);
+  for (const p of points) addSt(p.id, p.type, p.time, p.lat, p.lon, p.label);
+  for (const d of dives) {
+    const bottom = d.pts.reduce((a, p) => (p.depth > (a ? a.depth : -1) ? p : a), null);
+    if (!seen.has(d.name)) addSt(d.name, 'dive', d.pts[0].t, bottom.lat, bottom.lon, `Dive from ${d.file}`);
+    ext.dives.push({name: d.name, file: d.file, pts: d.pts.map(p => ({t: p.t, lat: p.lat, lon: p.lon, depth: p.depth}))});
+  }
+  if (st.length) out.set('stations.csv', ['station_id,type,time_utc,lat,lon,label', ...st.map(r => RAW.csvLine(r))].join('\n') + '\n');
+  if (lines.length) { const L = ['time_utc,lat,lon']; for (const l of lines) for (const p of l.pts) L.push(RAW.csvLine(['', +p.lat.toFixed(7), +p.lon.toFixed(7)])); out.set('track.csv', L.join('\n') + '\n'); }
+
+  /* --- biology */
+  const auxBy = new Map(); for (const a of aux) { if (!auxBy.has(a.event_id)) auxBy.set(a.event_id, []); auxBy.get(a.event_id).push(a); }
+  const evById = new Map(); for (const e of events) { const prev = evById.get(e.id); if (!prev || (Number.isNaN(prev.vlat) && Number.isFinite(e.vlat))) evById.set(e.id, e); }
+  const allEv = [...evById.values()]; for (const e of allEv) if (auxBy.has(e.id) && Number.isNaN(e.vlat)) RAW.applyAux(e, auxBy.get(e.id));
+  const classes = {}; for (const e of allEv) { const c = classes[e.value] || (classes[e.value] = {n: 0, bio: RAW.isBioEvent({value: e.value}, opts.classes), withTaxon: 0}); c.n++; if (e.taxon) c.withTaxon++; }
+  const bioEv = allEv.filter(e => RAW.isBioEvent(e, opts.classes));
+  const placedEv = RAW.placeEvents(bioEv, dives);
+  const bio = placedEv.map(r => ({...r, group: RAW.guessGroup(r.taxon, r.note), method: 'Sealog ' + r.value})).concat(occ.map(o => ({...o, group: o.group || RAW.guessGroup(o.taxon)})));
+  const B = ['sample_id,station_id,lat,lon,depth_m,time_utc,method,scientific_name,taxon_group,value,value_type'];
+  for (const r of bio) {
+    ext.bio.push({id: r.id, taxon: r.taxon || '', lat: r.lat, lon: r.lon, depth: Number.isFinite(r.depth) ? r.depth : null, posFrom: r.posFrom, depthUnknown: !!r.depthUnknown || !Number.isFinite(r.depth), file: r.file, method: r.method, sample: r.sample || '', dive: r.dive || ''});
+    if (!Number.isFinite(r.lat) || !Number.isFinite(r.depth)) { ext.unplaced.push({id: r.id, taxon: r.taxon, why: r.posFrom === 'no position' ? 'no position' : 'depth unknown', file: r.file}); continue; }
+    B.push(RAW.csvLine([r.id, r.dive && seen.has(r.dive) ? r.dive : '', +r.lat.toFixed(7), +r.lon.toFixed(7), +r.depth.toFixed(1), RAW.iso(r.ts), r.method, r.taxon || `Unidentified (${r.value || 'record'})`, r.group, '', 'presence']));
+  }
+  if (B.length > 1) out.set('biology.csv', B.join('\n') + '\n');
+  for (const f of files) if (f.kind === 'sealog-csv' || f.kind === 'sealog-json') {
+    const mine = bio.filter(b => b.file === f.name); if (!mine.length) continue;
+    const by = k => mine.filter(b => b.posFrom === k).length;
+    f.msgs.push({level: 'info', text: `${plural(mine.length, 'biology record')}: ${[['aux nav', 'from aux nav'], ['nav time match', 'matched to vehicle nav within 60 s'], ['vessel nav only', 'vessel nav only, depth unknown'], ['aux nav, no depth', 'no vehicle depth'], ['no position', 'no position']].filter(([k]) => by(k)).map(([k, w]) => `${by(k)} ${w}`).join(', ')}.`});
+  }
+
+  /* --- dataset.json */
+  const slug = (opts.name || 'location').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'location';
+  const status = synthetic ? 'synthetic' : 'measured', src = k => [...new Set(files.filter(f => f.state === 'used' && RAW.KIND_SLOT[f.kind] && RAW.KIND_SLOT[f.kind].includes(k)).map(f => RAW.KIND_LABEL[f.kind]))].join(', ');
+  const slots = {}; for (const [k, key] of [['seafloor', 'seafloor'], ['physics', 'physics'], ['chemistry', 'chemistry'], ['biology', 'biology'], ['stations', 'stations']]) { const s = src(key === 'chemistry' ? 'chemistry' : key); if (s) slots[k] = {status, source: `Read from raw files: ${s}`}; }
+  out.set('dataset.json', JSON.stringify({selaras_format: 1, id: slug, name: opts.name || 'Loaded location', description: `Converted in this browser from ${plural(files.filter(f => f.state === 'used').length, 'raw file')}.`, slots, converted: true}, null, 1));
+
+  /* --- per-slot summary for the report */
+  const sum = {};
+  if (grid) { let lo = Infinity, hi = -Infinity; for (const v of grid.data) if (!Number.isNaN(v)) { if (v < lo) lo = v; if (v > hi) hi = v; } sum.seafloor = {files: rasters.map(r => r.name), rows: `${fmtInt(grid.ncols)} × ${fmtInt(grid.nrows)} cells`, depth: Number.isFinite(lo) ? RAW.fmtRange(-hi, -lo) + ' m' : '–', bbox: RAW.fmtBbox({lat0: grid.lat0, lat1: grid.lat0 + grid.dy * (grid.nrows - 1), lon0: grid.lon0, lon1: grid.lon0 + grid.dx * (grid.ncols - 1)})}; }
+  const cz = keep.flatMap(c => [c.zmin, c.zmax]);
+  if (keep.length) sum.profiles = {files: [...new Set(keep.map(c => c.file))], rows: `${plural(keep.length, 'cast')}, ${fmtInt(keep.reduce((a, c) => a + c.rows.length, 0))} rows${bottles.length ? `; ${plural(ext.bottles.length, 'bottle')}` : ''}`, depth: RAW.fmtRange(Math.min(...cz), Math.max(...cz)) + ' m', bbox: RAW.fmtBbox(RAW.bbox(keep))};
+  if (st.length) sum.stations = {files: [...new Set(files.filter(f => ['shp', 'kml', 'nav'].includes(f.kind) && f.state === 'used').map(f => f.name))], rows: `${plural(st.length, 'station')}${lines.length ? `, track of ${plural(lines.reduce((a, l) => a + l.pts.length, 0), 'point')}` : ''}${dives.length ? `, ${plural(dives.length, 'dive track')}` : ''}`, depth: dives.length ? RAW.fmtRange(0, Math.max(...dives.flatMap(d => d.pts.map(p => p.depth)).filter(Number.isFinite))) + ' m' : '–', bbox: RAW.fmtBbox(RAW.bbox(st.map(r => ({lat: r[3], lon: r[4]}))))};
+  const bz = bio.map(b => b.depth).filter(Number.isFinite);
+  if (bio.length) sum.biology = {files: [...new Set(bio.map(b => b.file))], rows: `${plural(bio.length - ext.unplaced.length, 'record')} placed${ext.unplaced.length ? `, ${ext.unplaced.length} not placed` : ''}`, depth: bz.length ? RAW.fmtRange(Math.min(...bz), Math.max(...bz)) + ' m' : '–', bbox: RAW.fmtBbox(RAW.bbox(bio))};
+  for (const f of files) delete f.it;
+  return {files: out, ext, report: {files: files.map(({raster, cast, casts: cs, ...rest}) => rest), slots: sum, needs, classes, synthetic: synthetic > 0}};
+};
+RAW.collectFeatures = (r, f, points, lines) => {
+  const layer = f.name.replace(/\.(shp|kml)$/i, ''), idf = RAW.idField(r.fields), type = RAW.layerType(layer);
+  let np = 0, nl = 0;
+  for (const ft of r.feats) {
+    if (ft.kind === 'point' && ft.pts[0]) { const a = ft.attr || {}, id = String(a[idf] || a.Name || `${layer}_${np + 1}`).trim(); const tf = Object.keys(a).find(k => /date|time/i.test(k));
+      points.push({id, type: f.kind === 'kml' ? (RAW.layerType(id) === 'other' ? 'other' : RAW.layerType(id)) : type, lat: ft.pts[0].lat, lon: ft.pts[0].lon, time: tf ? parseTime(a[tf]) : NaN, label: `${f.kind === 'kml' ? 'KML placemark' : 'Shapefile ' + layer}`}); np++; }
+    else if (ft.kind === 'line' && ft.pts.length > 1) { lines.push({name: (ft.attr && (ft.attr[idf] || ft.attr.Name)) || layer, pts: ft.pts}); nl++; }
+  }
+  f.summary = [np ? `${plural(np, 'point')} → stations (id from "${idf}", type ${f.kind === 'kml' ? 'from name' : type})` : '', nl ? `${plural(nl, 'line')} → track` : ''].filter(Boolean).join('; ');
+};
+/* After core.js buildDataset: attach the extras with the dataset's own local projection. */
+RAW.attach = (ds, ext) => {
+  if (!ds || !ext) return ds; ds.ext = ext;
+  for (const b of ext.bottles) { b.x = ds.X(b.lon); b.y = ds.Y(b.lat); }
+  for (const d of ext.dives) for (const p of d.pts) { p.x = ds.X(p.lon); p.y = ds.Y(p.lat); }
+  for (const b of ext.bio) if (Number.isFinite(b.lat)) { b.x = ds.X(b.lon); b.y = ds.Y(b.lat); }
+  return ds;
+};
+
+'use strict';
+/* =====================================================================================
    App state, the 3D scene (meshes + 2D overlay), camera interaction and picking.
    ===================================================================================== */
 const $ = s => document.querySelector(s);
@@ -7465,7 +8263,7 @@ function renderBio(link) {
 }
 
 /* ---------- loading a location from files ------------------------------------------ */
-const pending = {files: null, name: '', result: null};
+const pending = {files: null, name: '', result: null, raw: null, ext: null};
 /* A .zip is opened in the browser: read its central directory, inflate each entry with DecompressionStream. */
 async function unzip(file) {
   const buf = new Uint8Array(await file.arrayBuffer()), dv = new DataView(buf.buffer), dec = new TextDecoder();
@@ -7500,6 +8298,9 @@ async function takeFiles(list, folderName) {
       renderReport(); return;
     }
   }
+  // a raw cruise folder (no dataset.json) goes through the readers; a format-1 folder loads exactly as before
+  if (typeof RAW !== 'undefined' && RAW.isRawFolder(list)) { pending.raw = {list, opts: {name: folderName || 'Loaded location', exclude: new Set(), positions: {}, mapping: {}, classes: {}}}; pending.name = pending.raw.opts.name; return runRaw(); }
+  pending.raw = null; pending.ext = null;
   // list: [{path, file}] ; keep the shallowest copy of each base name
   const best = new Map();
   for (const it of list) { const base = it.path.split('/').pop().toLowerCase(), depth = it.path.split('/').length; if (base.startsWith('.')) continue; if (!best.has(base) || best.get(base).depth > depth) best.set(base, {depth, file: it.file}); }
@@ -7514,6 +8315,51 @@ async function takeFiles(list, folderName) {
   await new Promise(r => setTimeout(r, 20));
   try { pending.result = buildDataset(map, pending.name); } catch (e) { pending.result = {ds: null, report: {items: [{file: 'folder', state: 'error', summary: '', msgs: [{level: 'error', text: 'Could not read these files: ' + e.message}]}], nErr: 1, nWarn: 0}}; }
   renderReport();
+}
+/* ---------- raw folders: convert, report per file and per slot, rerun after edits ------- */
+let rawRun = 0;
+async function runRaw() {
+  const R0 = pending.raw, run = ++rawRun; let cancelled = false; R0.cancel = () => { cancelled = true; };
+  $('#btn-open').disabled = true;
+  const prog = (done, total, path) => { if (run !== rawRun) return; $('#load-report').innerHTML = `<div class="progress"><p>Reading ${fmtInt(done)} of ${plural(total, 'file')}${path ? `: <code>${esc(path.split('/').pop())}</code>` : ''}</p><progress max="${total}" value="${done}"></progress><button type="button" class="btn sm" id="raw-cancel">Cancel</button></div>`; };
+  $('#load-report').onclick = e => { if (e.target.id === 'raw-cancel') R0.cancel(); };
+  let conv;
+  try { conv = await RAW.convert(R0.list, {...R0.opts, name: pending.name, onProgress: prog, cancelled: () => cancelled || run !== rawRun}); }
+  catch (e) { conv = null; pending.result = {ds: null, report: {items: [{file: 'folder', state: 'error', summary: '', msgs: [{level: 'error', text: 'Could not read these files: ' + e.message}]}], nErr: 1, nWarn: 0}}; pending.raw = null; renderReport(); return; }
+  if (run !== rawRun) return;
+  if (conv.cancelled) { pending.result = null; $('#load-report').innerHTML = '<p class="verdict warn"><b>Reading cancelled.</b> Nothing was opened. Choose the folder again to start over.</p>'; return; }
+  R0.conv = conv; pending.files = conv.files; pending.ext = conv.ext;
+  try { pending.result = buildDataset(new Map(conv.files), pending.name); } catch (e) { pending.result = {ds: null, report: {items: [], nErr: 1, nWarn: 0}}; }
+  if (pending.result.ds) RAW.attach(pending.result.ds, conv.ext);
+  renderRawReport();
+}
+function renderRawReport() {
+  const R0 = pending.raw, {report: rr} = R0.conv, res = pending.result, ds = res.ds;
+  const st = {used: ['Used', 'good'], duplicate: ['Duplicate', 'none'], sidecar: ['With its file', 'none'], rejected: ['Not read', 'crit'], ignored: ['Ignored', 'none'], excluded: ['Unticked', 'none']};
+  const files = rr.files.filter(f => f.kind !== 'skip'), core = res.report.items.filter(it => it.msgs.some(m => m.level !== 'info') && it.state !== 'ignored');
+  const slotRow = (k, label) => { const s = rr.slots[k]; return `<tr><th scope="row">${label}</th>${s ? `<td>${esc(s.rows)}</td><td>${esc(s.depth)}</td><td>${esc(s.bbox)}</td><td>${s.files.map(n => `<code>${esc(n)}</code>`).join(' ')}</td>` : '<td colspan="4" class="t-dim">Nothing found for this slot.</td>'}</tr>`; };
+  const cls = Object.entries(rr.classes);
+  $('#load-report').innerHTML = `<p class="verdict ${ds ? (rr.needs.positions.length || res.report.nWarn ? 'warn' : 'good') : 'crit'}"><b>${ds ? `Converted from raw files. ${SLOTS.filter(s => ds.slots[s.id].has).length} of 6 slots will be filled.` : `This folder cannot be opened yet${res.report.nErr ? `: ${plural(res.report.nErr, 'problem')} to fix` : ''}.`}</b>${rr.synthetic ? ' The files say they are synthetic test data.' : ''}</p>
+    <label class="rename">Location name <input type="text" id="raw-name" value="${esc(pending.name)}" maxlength="80"></label>
+    <h3 class="rr-h">By slot</h3>
+    <div class="scroll"><table class="report rr-slots"><thead><tr><th>Slot</th><th>Rows</th><th>Depth</th><th>Area</th><th>Files used</th></tr></thead><tbody>${slotRow('seafloor', 'Seafloor')}${slotRow('profiles', 'Profiles')}${slotRow('stations', 'Stations and track')}${slotRow('biology', 'Biology')}</tbody></table></div>
+    ${rr.needs.positions.length ? `<h3 class="rr-h">Casts without a position</h3><p class="t-dim">Enter decimal degrees to use them, or leave them out.</p>${rr.needs.positions.map(n => `<div class="rr-pos" data-path="${esc(n.path)}"><code>${esc(n.id)}</code><label>Lat <input type="number" step="any" min="-90" max="90" data-k="lat"></label><label>Lon <input type="number" step="any" min="-180" max="360" data-k="lon"></label><button type="button" class="btn sm" data-act="pos">Use</button></div>`).join('')}` : ''}
+    ${rr.needs.mapping.map(n => `<h3 class="rr-h">Columns in <code>${esc(n.file)}</code></h3><div class="rr-map" data-path="${esc(n.path)}">${n.missing.map(k => `<label>${esc({id: 'Event id', ts: 'Time', value: 'Event type'}[k] || k)} <select data-k="${k}"><option value="">Choose…</option>${n.headers.map(h => `<option>${esc(h)}</option>`).join('')}</select></label>`).join('')}<button type="button" class="btn sm" data-act="map">Use these columns</button></div>`).join('')}
+    ${cls.length ? `<h3 class="rr-h">Sealog events</h3><div class="scroll"><table class="report"><thead><tr><th>Event</th><th class="n">Count</th><th>Read as</th></tr></thead><tbody>${cls.map(([v, c]) => `<tr><td><code>${esc(v)}</code></td><td class="n">${fmtInt(c.n)}</td><td><select data-class="${esc(v)}" aria-label="Read ${esc(v)} events as"><option value="bio"${c.bio ? ' selected' : ''}>Biology</option><option value="other"${c.bio ? '' : ' selected'}>Navigation or other</option></select>${c.withTaxon && !c.bio ? ` <span class="t-dim">${c.withTaxon} with a taxon are read as biology</span>` : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    ${R0.conv.ext.unplaced.length ? `<p class="t-dim">Not placed: ${R0.conv.ext.unplaced.map(u => `${esc(u.id)} ${u.taxon ? `(${esc(u.taxon)})` : ''}, ${esc(u.why)}`).join('; ')}.</p>` : ''}
+    <h3 class="rr-h">Files</h3>
+    <div class="scroll"><table class="report rr-files"><thead><tr><th>Use</th><th>File</th><th>Read as</th><th>Result</th><th>Details</th></tr></thead><tbody>${files.map(f => `<tr><td>${['used', 'duplicate', 'excluded'].includes(f.state) || (f.state === 'rejected' && f.kind !== 'unsupported') ? `<input type="checkbox" data-path="${esc(f.path)}" ${f.state === 'excluded' ? '' : 'checked'} aria-label="Use ${esc(f.name)}">` : ''}</td><td><code>${esc(f.path)}</code></td><td>${esc(RAW.KIND_LABEL[f.kind] || f.kind)}</td><td><span class="pill tone-${st[f.state][1]}"><i></i>${st[f.state][0]}</span></td>
+      <td>${f.summary ? `<span class="sum">${esc(f.summary)}</span>` : ''}${f.msgs.length ? `<ul>${f.msgs.map(m => `<li class="m-${m.level}">${esc(m.text)}</li>`).join('')}</ul>` : ''}</td></tr>`).join('')}</tbody></table></div>
+    ${core.length ? `<h3 class="rr-h">Checks on the converted data</h3><ul class="rr-core">${core.map(it => it.msgs.filter(m => m.level !== 'info').map(m => `<li class="m-${m.level}"><code>${esc(it.file)}</code> ${esc(m.text)}</li>`).join('')).join('')}</ul>` : ''}`;
+  $('#btn-open').disabled = !ds;
+  const lr = $('#load-report'); lr.dataset.run = rawRun;
+  lr.onclick = e => { const b = e.target.closest('[data-act]'); if (!b) return; const box = b.parentElement, path = box.dataset.path;
+    if (b.dataset.act === 'pos') { const lat = +box.querySelector('[data-k=lat]').value, lon = +box.querySelector('[data-k=lon]').value; if (!box.querySelector('[data-k=lat]').value || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90) { box.querySelector('[data-k=lat]').focus(); return; } R0.opts.positions[path] = {lat, lon}; runRaw(); }
+    if (b.dataset.act === 'map') { const m = {}; for (const sel of box.querySelectorAll('select')) if (sel.value) m[sel.dataset.k] = sel.value; R0.opts.mapping[path] = m; runRaw(); } };
+  lr.onchange = e => { const t = e.target;
+    if (t.matches('input[type=checkbox][data-path]')) { if (t.checked) R0.opts.exclude.delete(t.dataset.path); else R0.opts.exclude.add(t.dataset.path); runRaw(); }
+    else if (t.matches('select[data-class]')) { R0.opts.classes[t.dataset.class] = t.value; runRaw(); }
+    else if (t.id === 'raw-name') { pending.name = t.value.trim() || pending.name; R0.opts.name = pending.name; runRaw(); } };
 }
 function renderReport() {
   const res = pending.result; if (!res) { $('#load-report').innerHTML = ''; $('#btn-open').disabled = true; return; }
@@ -7538,8 +8384,9 @@ function openLoaded() {
   const res = pending.result; if (!res || !res.ds) return;
   const key = 'user:' + res.ds.id + ':' + Date.now(), files = {}; for (const [k, v] of pending.files) if (v !== '') files[k] = v;
   const entry = {key, builtin: false, ds: res.ds, report: res.report}; S.entries.push(entry);
-  idbPut({key, name: pending.name, files, savedAt: Date.now()}).then(ok => { entry.saved = ok; renderSaved(); });
-  renderMenu(); setDataset(entry); $('#dlg-load').close(); pending.result = null; pending.files = null; renderReport();
+  if (pending.raw) { res.ds.name = pending.name; }
+  idbPut({key, name: pending.name, files, ext: pending.ext || null, savedAt: Date.now()}).then(ok => { entry.saved = ok; renderSaved(); });
+  renderMenu(); setDataset(entry); $('#dlg-load').close(); pending.result = null; pending.files = null; pending.raw = null; pending.ext = null; renderReport();
 }
 function renderSaved() {
   const mine = S.entries.filter(e => !e.builtin);
@@ -7633,7 +8480,7 @@ async function init() {
     setTimeout(() => { b.textContent = 'Copy header row'; }, 2200); });
   // locations saved earlier in this browser
   const saved = await idbAll();
-  for (const rec of saved.sort((a, b) => a.savedAt - b.savedAt)) { try { const {ds, report} = buildDataset(new Map(Object.entries(rec.files)), rec.name); if (ds) S.entries.push({key: rec.key, builtin: false, ds, report, saved: true}); } catch (e) { /* skip a record that no longer parses */ } }
+  for (const rec of saved.sort((a, b) => a.savedAt - b.savedAt)) { try { const {ds, report} = buildDataset(new Map(Object.entries(rec.files)), rec.name); if (ds && rec.ext && typeof RAW !== 'undefined') RAW.attach(ds, rec.ext); if (ds) S.entries.push({key: rec.key, builtin: false, ds, report, saved: true}); } catch (e) { /* skip a record that no longer parses */ } }
   if (saved.length) { renderMenu(); renderStartSaved(); }
 }
 /* ---------- empty start ---------------------------------------------------------------- */

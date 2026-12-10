@@ -257,7 +257,7 @@ function renderBio(link) {
 }
 
 /* ---------- loading a location from files ------------------------------------------ */
-const pending = {files: null, name: '', result: null};
+const pending = {files: null, name: '', result: null, raw: null, ext: null};
 /* A .zip is opened in the browser: read its central directory, inflate each entry with DecompressionStream. */
 async function unzip(file) {
   const buf = new Uint8Array(await file.arrayBuffer()), dv = new DataView(buf.buffer), dec = new TextDecoder();
@@ -292,6 +292,9 @@ async function takeFiles(list, folderName) {
       renderReport(); return;
     }
   }
+  // a raw cruise folder (no dataset.json) goes through the readers; a format-1 folder loads exactly as before
+  if (typeof RAW !== 'undefined' && RAW.isRawFolder(list)) { pending.raw = {list, opts: {name: folderName || 'Loaded location', exclude: new Set(), positions: {}, mapping: {}, classes: {}}}; pending.name = pending.raw.opts.name; return runRaw(); }
+  pending.raw = null; pending.ext = null;
   // list: [{path, file}] ; keep the shallowest copy of each base name
   const best = new Map();
   for (const it of list) { const base = it.path.split('/').pop().toLowerCase(), depth = it.path.split('/').length; if (base.startsWith('.')) continue; if (!best.has(base) || best.get(base).depth > depth) best.set(base, {depth, file: it.file}); }
@@ -306,6 +309,51 @@ async function takeFiles(list, folderName) {
   await new Promise(r => setTimeout(r, 20));
   try { pending.result = buildDataset(map, pending.name); } catch (e) { pending.result = {ds: null, report: {items: [{file: 'folder', state: 'error', summary: '', msgs: [{level: 'error', text: 'Could not read these files: ' + e.message}]}], nErr: 1, nWarn: 0}}; }
   renderReport();
+}
+/* ---------- raw folders: convert, report per file and per slot, rerun after edits ------- */
+let rawRun = 0;
+async function runRaw() {
+  const R0 = pending.raw, run = ++rawRun; let cancelled = false; R0.cancel = () => { cancelled = true; };
+  $('#btn-open').disabled = true;
+  const prog = (done, total, path) => { if (run !== rawRun) return; $('#load-report').innerHTML = `<div class="progress"><p>Reading ${fmtInt(done)} of ${plural(total, 'file')}${path ? `: <code>${esc(path.split('/').pop())}</code>` : ''}</p><progress max="${total}" value="${done}"></progress><button type="button" class="btn sm" id="raw-cancel">Cancel</button></div>`; };
+  $('#load-report').onclick = e => { if (e.target.id === 'raw-cancel') R0.cancel(); };
+  let conv;
+  try { conv = await RAW.convert(R0.list, {...R0.opts, name: pending.name, onProgress: prog, cancelled: () => cancelled || run !== rawRun}); }
+  catch (e) { conv = null; pending.result = {ds: null, report: {items: [{file: 'folder', state: 'error', summary: '', msgs: [{level: 'error', text: 'Could not read these files: ' + e.message}]}], nErr: 1, nWarn: 0}}; pending.raw = null; renderReport(); return; }
+  if (run !== rawRun) return;
+  if (conv.cancelled) { pending.result = null; $('#load-report').innerHTML = '<p class="verdict warn"><b>Reading cancelled.</b> Nothing was opened. Choose the folder again to start over.</p>'; return; }
+  R0.conv = conv; pending.files = conv.files; pending.ext = conv.ext;
+  try { pending.result = buildDataset(new Map(conv.files), pending.name); } catch (e) { pending.result = {ds: null, report: {items: [], nErr: 1, nWarn: 0}}; }
+  if (pending.result.ds) RAW.attach(pending.result.ds, conv.ext);
+  renderRawReport();
+}
+function renderRawReport() {
+  const R0 = pending.raw, {report: rr} = R0.conv, res = pending.result, ds = res.ds;
+  const st = {used: ['Used', 'good'], duplicate: ['Duplicate', 'none'], sidecar: ['With its file', 'none'], rejected: ['Not read', 'crit'], ignored: ['Ignored', 'none'], excluded: ['Unticked', 'none']};
+  const files = rr.files.filter(f => f.kind !== 'skip'), core = res.report.items.filter(it => it.msgs.some(m => m.level !== 'info') && it.state !== 'ignored');
+  const slotRow = (k, label) => { const s = rr.slots[k]; return `<tr><th scope="row">${label}</th>${s ? `<td>${esc(s.rows)}</td><td>${esc(s.depth)}</td><td>${esc(s.bbox)}</td><td>${s.files.map(n => `<code>${esc(n)}</code>`).join(' ')}</td>` : '<td colspan="4" class="t-dim">Nothing found for this slot.</td>'}</tr>`; };
+  const cls = Object.entries(rr.classes);
+  $('#load-report').innerHTML = `<p class="verdict ${ds ? (rr.needs.positions.length || res.report.nWarn ? 'warn' : 'good') : 'crit'}"><b>${ds ? `Converted from raw files. ${SLOTS.filter(s => ds.slots[s.id].has).length} of 6 slots will be filled.` : `This folder cannot be opened yet${res.report.nErr ? `: ${plural(res.report.nErr, 'problem')} to fix` : ''}.`}</b>${rr.synthetic ? ' The files say they are synthetic test data.' : ''}</p>
+    <label class="rename">Location name <input type="text" id="raw-name" value="${esc(pending.name)}" maxlength="80"></label>
+    <h3 class="rr-h">By slot</h3>
+    <div class="scroll"><table class="report rr-slots"><thead><tr><th>Slot</th><th>Rows</th><th>Depth</th><th>Area</th><th>Files used</th></tr></thead><tbody>${slotRow('seafloor', 'Seafloor')}${slotRow('profiles', 'Profiles')}${slotRow('stations', 'Stations and track')}${slotRow('biology', 'Biology')}</tbody></table></div>
+    ${rr.needs.positions.length ? `<h3 class="rr-h">Casts without a position</h3><p class="t-dim">Enter decimal degrees to use them, or leave them out.</p>${rr.needs.positions.map(n => `<div class="rr-pos" data-path="${esc(n.path)}"><code>${esc(n.id)}</code><label>Lat <input type="number" step="any" min="-90" max="90" data-k="lat"></label><label>Lon <input type="number" step="any" min="-180" max="360" data-k="lon"></label><button type="button" class="btn sm" data-act="pos">Use</button></div>`).join('')}` : ''}
+    ${rr.needs.mapping.map(n => `<h3 class="rr-h">Columns in <code>${esc(n.file)}</code></h3><div class="rr-map" data-path="${esc(n.path)}">${n.missing.map(k => `<label>${esc({id: 'Event id', ts: 'Time', value: 'Event type'}[k] || k)} <select data-k="${k}"><option value="">Choose…</option>${n.headers.map(h => `<option>${esc(h)}</option>`).join('')}</select></label>`).join('')}<button type="button" class="btn sm" data-act="map">Use these columns</button></div>`).join('')}
+    ${cls.length ? `<h3 class="rr-h">Sealog events</h3><div class="scroll"><table class="report"><thead><tr><th>Event</th><th class="n">Count</th><th>Read as</th></tr></thead><tbody>${cls.map(([v, c]) => `<tr><td><code>${esc(v)}</code></td><td class="n">${fmtInt(c.n)}</td><td><select data-class="${esc(v)}" aria-label="Read ${esc(v)} events as"><option value="bio"${c.bio ? ' selected' : ''}>Biology</option><option value="other"${c.bio ? '' : ' selected'}>Navigation or other</option></select>${c.withTaxon && !c.bio ? ` <span class="t-dim">${c.withTaxon} with a taxon are read as biology</span>` : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    ${R0.conv.ext.unplaced.length ? `<p class="t-dim">Not placed: ${R0.conv.ext.unplaced.map(u => `${esc(u.id)} ${u.taxon ? `(${esc(u.taxon)})` : ''}, ${esc(u.why)}`).join('; ')}.</p>` : ''}
+    <h3 class="rr-h">Files</h3>
+    <div class="scroll"><table class="report rr-files"><thead><tr><th>Use</th><th>File</th><th>Read as</th><th>Result</th><th>Details</th></tr></thead><tbody>${files.map(f => `<tr><td>${['used', 'duplicate', 'excluded'].includes(f.state) || (f.state === 'rejected' && f.kind !== 'unsupported') ? `<input type="checkbox" data-path="${esc(f.path)}" ${f.state === 'excluded' ? '' : 'checked'} aria-label="Use ${esc(f.name)}">` : ''}</td><td><code>${esc(f.path)}</code></td><td>${esc(RAW.KIND_LABEL[f.kind] || f.kind)}</td><td><span class="pill tone-${st[f.state][1]}"><i></i>${st[f.state][0]}</span></td>
+      <td>${f.summary ? `<span class="sum">${esc(f.summary)}</span>` : ''}${f.msgs.length ? `<ul>${f.msgs.map(m => `<li class="m-${m.level}">${esc(m.text)}</li>`).join('')}</ul>` : ''}</td></tr>`).join('')}</tbody></table></div>
+    ${core.length ? `<h3 class="rr-h">Checks on the converted data</h3><ul class="rr-core">${core.map(it => it.msgs.filter(m => m.level !== 'info').map(m => `<li class="m-${m.level}"><code>${esc(it.file)}</code> ${esc(m.text)}</li>`).join('')).join('')}</ul>` : ''}`;
+  $('#btn-open').disabled = !ds;
+  const lr = $('#load-report'); lr.dataset.run = rawRun;
+  lr.onclick = e => { const b = e.target.closest('[data-act]'); if (!b) return; const box = b.parentElement, path = box.dataset.path;
+    if (b.dataset.act === 'pos') { const lat = +box.querySelector('[data-k=lat]').value, lon = +box.querySelector('[data-k=lon]').value; if (!box.querySelector('[data-k=lat]').value || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90) { box.querySelector('[data-k=lat]').focus(); return; } R0.opts.positions[path] = {lat, lon}; runRaw(); }
+    if (b.dataset.act === 'map') { const m = {}; for (const sel of box.querySelectorAll('select')) if (sel.value) m[sel.dataset.k] = sel.value; R0.opts.mapping[path] = m; runRaw(); } };
+  lr.onchange = e => { const t = e.target;
+    if (t.matches('input[type=checkbox][data-path]')) { if (t.checked) R0.opts.exclude.delete(t.dataset.path); else R0.opts.exclude.add(t.dataset.path); runRaw(); }
+    else if (t.matches('select[data-class]')) { R0.opts.classes[t.dataset.class] = t.value; runRaw(); }
+    else if (t.id === 'raw-name') { pending.name = t.value.trim() || pending.name; R0.opts.name = pending.name; runRaw(); } };
 }
 function renderReport() {
   const res = pending.result; if (!res) { $('#load-report').innerHTML = ''; $('#btn-open').disabled = true; return; }
@@ -330,8 +378,9 @@ function openLoaded() {
   const res = pending.result; if (!res || !res.ds) return;
   const key = 'user:' + res.ds.id + ':' + Date.now(), files = {}; for (const [k, v] of pending.files) if (v !== '') files[k] = v;
   const entry = {key, builtin: false, ds: res.ds, report: res.report}; S.entries.push(entry);
-  idbPut({key, name: pending.name, files, savedAt: Date.now()}).then(ok => { entry.saved = ok; renderSaved(); });
-  renderMenu(); setDataset(entry); $('#dlg-load').close(); pending.result = null; pending.files = null; renderReport();
+  if (pending.raw) { res.ds.name = pending.name; }
+  idbPut({key, name: pending.name, files, ext: pending.ext || null, savedAt: Date.now()}).then(ok => { entry.saved = ok; renderSaved(); });
+  renderMenu(); setDataset(entry); $('#dlg-load').close(); pending.result = null; pending.files = null; pending.raw = null; pending.ext = null; renderReport();
 }
 function renderSaved() {
   const mine = S.entries.filter(e => !e.builtin);
@@ -425,7 +474,7 @@ async function init() {
     setTimeout(() => { b.textContent = 'Copy header row'; }, 2200); });
   // locations saved earlier in this browser
   const saved = await idbAll();
-  for (const rec of saved.sort((a, b) => a.savedAt - b.savedAt)) { try { const {ds, report} = buildDataset(new Map(Object.entries(rec.files)), rec.name); if (ds) S.entries.push({key: rec.key, builtin: false, ds, report, saved: true}); } catch (e) { /* skip a record that no longer parses */ } }
+  for (const rec of saved.sort((a, b) => a.savedAt - b.savedAt)) { try { const {ds, report} = buildDataset(new Map(Object.entries(rec.files)), rec.name); if (ds && rec.ext && typeof RAW !== 'undefined') RAW.attach(ds, rec.ext); if (ds) S.entries.push({key: rec.key, builtin: false, ds, report, saved: true}); } catch (e) { /* skip a record that no longer parses */ } }
   if (saved.length) { renderMenu(); renderStartSaved(); }
 }
 /* ---------- empty start ---------------------------------------------------------------- */

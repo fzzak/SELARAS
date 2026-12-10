@@ -222,3 +222,18 @@ dialog::backdrop { background: rgba(5, 6, 8, .7); }
 .saved-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; } .saved-list li { display: flex; gap: 10px; align-items: center; } .saved-list span { min-width: 18ch; }
 table.reads { width: 100%; } table.reads th { text-align: left; color: var(--ink-3); font-weight: 500; padding: 4px 8px 4px 0; border-bottom: 1px solid var(--line); }
 table.reads td { padding: 5px 8px 5px 0; border-bottom: 1px solid var(--line); color: var(--ink-2); vertical-align: top; } table.reads td:first-child { color: var(--ink); white-space: nowrap; }
+
+/* raw-folder load report */
+.rename { display: flex; gap: 8px; align-items: center; margin: 10px 0 4px; color: var(--ink-2); }
+.rename input { flex: 1; max-width: 360px; }
+.rr-h { font-size: 13px; font-weight: 600; margin: 14px 0 4px; color: var(--ink); }
+.rr-slots th[scope=row] { color: var(--ink); font-weight: 500; white-space: nowrap; }
+.rr-files td:first-child { width: 28px; }
+.rr-pos, .rr-map { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0; }
+.rr-pos input { width: 110px; }
+.rr-core { padding-left: 16px; margin: 4px 0; }
+.progress { display: grid; gap: 6px; justify-items: start; padding: 10px 0; }
+.progress progress { width: min(420px, 100%); accent-color: var(--ink-2); }
+.rename input, .rr-pos input { padding: 3px 8px; border: 1px solid var(--line-2); border-radius: var(--r); background: var(--well); color: var(--ink); font: inherit; font-size: 12px; }
+.rename input:focus-visible, .rr-pos input:focus-visible, .rr-files input:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.rr-files input[type=checkbox] { accent-color: var(--ink); width: 15px; height: 15px; margin: 2px 0 0; }

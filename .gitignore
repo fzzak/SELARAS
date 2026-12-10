@@ -34,3 +34,7 @@ source/assets/*.glb
 dist/
 node_modules/
 __pycache__/
+
+# app source and tools are never raw data
+!source/src/**
+!source/tools/**

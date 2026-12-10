@@ -153,12 +153,12 @@
   "data_array": [
    {
     "data_name": "latitude",
-    "data_value": "7.500930",
+    "data_value": "7.500905",
     "data_uom": "ddeg"
    },
    {
     "data_name": "longitude",
-    "data_value": "134.997054",
+    "data_value": "134.997281",
     "data_uom": "ddeg"
    }
   ]
