@@ -506,7 +506,9 @@ function initAnalysis() {
     setTimeout(() => { b.textContent = 'Copy as CSV'; }, 2200); });
 }
 /* ---------- empty start ---------------------------------------------------------------- */
-function showStart(on) { $('#start').hidden = !on; $('.app').hidden = on; document.body.classList.toggle('is-start', on); if (on) renderStartSaved(); }
+function showStart(on) { $('#start').hidden = !on; $('.app').hidden = on;
+  for (const id of ['#btn-dive', '#btn-analysis']) $(id).hidden = on;   // nothing to fly or analyse until a location is open
+  document.body.classList.toggle('is-start', on); if (on) renderStartSaved(); }
 function openExample() {
   const key = Object.keys(S.examples)[0], k = 'builtin:' + key; let en = S.entries.find(x => x.key === k);
   if (!en) { const {ds, report} = buildDataset(new Map(Object.entries(S.examples[key])), key); if (!ds) return; en = {key: k, builtin: true, ds, report}; S.entries.unshift(en); renderMenu(); }

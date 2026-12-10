@@ -31,6 +31,7 @@ const wait = ms => pg.waitForTimeout(ms);
 
 // 1. empty start, then drop the folder and open it
 check('starts empty with a drop zone and an example', await pg.evaluate(() => !S.ds && !document.querySelector('#start').hidden && !!document.querySelector('#btn-example')));
+check('Dive and Analysis stay hidden until a location is open', await pg.evaluate(() => document.querySelector('#btn-dive').hidden && document.querySelector('#btn-analysis').hidden));
 await pg.setInputFiles('#start-folder', FIX); await pg.waitForSelector('.rr-files', { timeout: 60000 });
 check('load report lists the files', await pg.evaluate(() => document.querySelectorAll('.rr-files [data-path]').length > 10));
 await pg.click('#btn-open'); await pg.waitForFunction(() => S.ds, null, { timeout: 30000 }); await wait(500);
@@ -107,6 +108,14 @@ if (process.env.SOUTH_JAVA) {
   const sj = await pg.evaluate(() => S.ds && { name: S.ds.name, casts: S.ds.casts.length, raw: !!S.ds.ext });
   check('South Java (locked format) still loads', sj && sj.casts > 0 && !sj.raw, sj && `${sj.name}, ${sj.casts} casts`);
 }
+
+// a phone: Dive fills the screen below the header and the touch controls show
+{ const ph = await ctx.browser().newContext({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true }); ph.on('request', r => requests.push(r.url()));
+  const p2 = await ph.newPage(); p2.on('pageerror', e => errors.push(e.message)); await p2.goto(pathToFileURL(path.join(REPO, 'index.html')).href);
+  await p2.tap('#btn-example'); await p2.waitForFunction(() => S.ds); await p2.tap('#btn-dive'); await p2.waitForFunction(() => DIVE.ready && DIVE.on, null, { timeout: 60000 }); await p2.waitForTimeout(600);
+  const g = await p2.evaluate(() => ({ h: document.querySelector('#dive-gl').getBoundingClientRect().height, touch: getComputedStyle(document.querySelector('#hud-touch')).display, scroll: document.documentElement.scrollWidth - innerWidth }));
+  check('Dive works on a 375 px phone', g.h > 400 && g.touch === 'grid' && g.scroll === 0, `canvas ${Math.round(g.h)} px tall`);
+  await p2.screenshot({ path: path.join(OUT, 'dive-phone.png') }); await ph.close(); }
 
 // no network apart from Google Fonts
 const remote = requests.filter(u => !/^(file|data|blob):/.test(u) && !/^https:\/\/fonts\.(googleapis|gstatic)\.com\//.test(u));

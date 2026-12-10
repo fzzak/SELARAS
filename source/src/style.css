@@ -325,3 +325,18 @@ table.card-t th { color: var(--ink-2); } table.card-t td.n { font-family: var(--
 table.keys caption { text-align: left; color: var(--ink-2); padding-bottom: 4px; }
 .dh-in { max-height: calc(100% - 32px); overflow: auto; }
 .hud-rov { position: absolute; left: 10px; bottom: 48px; width: 320px; box-sizing: border-box; } .hud-rov[hidden] { display: none; } .hud-rov p { margin: 0 0 6px; }
+/* phones: the page scrolls as a block, so Dive takes the screen below the header itself; the HUD keeps the
+   readouts that matter (position, water, boundary, sites) and drops the tape, depth strip, current and mini-map */
+@media (max-width: 760px) {
+  body.is-dive { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
+  body.is-dive .dive { flex: 1 1 auto; min-height: 240px; }
+  .hud-top, .hud-strip, .hud-cur, .minimap { display: none !important; }
+  .hud-left { left: 8px; right: 8px; top: 8px; width: auto; max-height: 34%; overflow: auto; gap: 6px; }
+  .hud-nav { grid-template-columns: repeat(3, minmax(0, 1fr)); } .hud-nav .wide { display: none; }
+  .hud-right { top: auto; bottom: 116px; right: 8px; left: 8px; width: auto; align-items: stretch; }
+  .hud-sites #site-cur .src { display: none; }
+  .dive-card { left: 8px; right: 8px; top: calc(34% + 24px); bottom: auto; transform: none; width: auto; min-width: 0; z-index: 1; }
+  .hud-keys { left: 8px; right: 8px; bottom: 8px; flex-wrap: wrap; }
+  .hud-touch { bottom: 56px; grid-template-columns: repeat(6, minmax(40px, 48px)); }
+  .hud-rov { left: 8px; right: 8px; width: auto; bottom: 46px; z-index: 2; }
+}
