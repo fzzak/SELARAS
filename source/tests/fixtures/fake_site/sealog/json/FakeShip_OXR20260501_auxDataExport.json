@@ -1,0 +1,166 @@
+[
+ {
+  "event_id": "fake0001",
+  "data_source": "vehicleRealtimeNavData",
+  "data_array": [
+   {
+    "data_name": "latitude",
+    "data_value": "7.501759",
+    "data_uom": "ddeg"
+   },
+   {
+    "data_name": "longitude",
+    "data_value": "134.989577",
+    "data_uom": "ddeg"
+   },
+   {
+    "data_name": "depth",
+    "data_value": "145.0",
+    "data_uom": "m"
+   }
+  ]
+ },
+ {
+  "event_id": "fake0001",
+  "data_source": "vesselRealtimeNavData",
+  "data_array": [
+   {
+    "data_name": "latitude",
+    "data_value": "7.501759",
+    "data_uom": "ddeg"
+   },
+   {
+    "data_name": "longitude",
+    "data_value": "134.989577",
+    "data_uom": "ddeg"
+   }
+  ]
+ },
+ {
+  "event_id": "fake0002",
+  "data_source": "vehicleRealtimeNavData",
+  "data_array": [
+   {
+    "data_name": "latitude",
+    "data_value": "7.501608",
+    "data_uom": "ddeg"
+   },
+   {
+    "data_name": "longitude",
+    "data_value": "134.990936",
+    "data_uom": "ddeg"
+   },
+   {
+    "data_name": "depth",
+    "data_value": "146.9",
+    "data_uom": "m"
+   }
+  ]
+ },
+ {
+  "event_id": "fake0002",
+  "data_source": "vesselRealtimeNavData",
+  "data_array": [
+   {
+    "data_name": "latitude",
+    "data_value": "7.501608",
+    "data_uom": "ddeg"
+   },
+   {
+    "data_name": "longitude",
+    "data_value": "134.990936",
+    "data_uom": "ddeg"
+   }
+  ]
+ },
+ {
+  "event_id": "fake0003",
+  "data_source": "vehicleRealtimeNavData",
+  "data_array": [
+   {
+    "data_name": "latitude",
+    "data_value": "7.501206",
+    "data_uom": "ddeg"
+   },
+   {
+    "data_name": "longitude",
+    "data_value": "134.994562",
+    "data_uom": "ddeg"
+   },
+   {
+    "data_name": "depth",
+    "data_value": "90.6",
+    "data_uom": "m"
+   }
+  ]
+ },
+ {
+  "event_id": "fake0003",
+  "data_source": "vesselRealtimeNavData",
+  "data_array": [
+   {
+    "data_name": "latitude",
+    "data_value": "7.501206",
+    "data_uom": "ddeg"
+   },
+   {
+    "data_name": "longitude",
+    "data_value": "134.994562",
+    "data_uom": "ddeg"
+   }
+  ]
+ },
+ {
+  "event_id": "fake0005",
+  "data_source": "vehicleRealtimeNavData",
+  "data_array": [
+   {
+    "data_name": "latitude",
+    "data_value": "7.500995",
+    "data_uom": "ddeg"
+   },
+   {
+    "data_name": "longitude",
+    "data_value": "134.996465",
+    "data_uom": "ddeg"
+   },
+   {
+    "data_name": "depth",
+    "data_value": "71.7",
+    "data_uom": "m"
+   }
+  ]
+ },
+ {
+  "event_id": "fake0005",
+  "data_source": "vesselRealtimeNavData",
+  "data_array": [
+   {
+    "data_name": "latitude",
+    "data_value": "7.500995",
+    "data_uom": "ddeg"
+   },
+   {
+    "data_name": "longitude",
+    "data_value": "134.996465",
+    "data_uom": "ddeg"
+   }
+  ]
+ },
+ {
+  "event_id": "fake0006",
+  "data_source": "vesselRealtimeNavData",
+  "data_array": [
+   {
+    "data_name": "latitude",
+    "data_value": "7.500930",
+    "data_uom": "ddeg"
+   },
+   {
+    "data_name": "longitude",
+    "data_value": "134.997054",
+    "data_uom": "ddeg"
+   }
+  ]
+ }
+]

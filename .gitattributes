@@ -1,0 +1,6 @@
+# keep vendored code and binary fixtures byte-exact
+source/vendor/** -text
+source/tests/fixtures/** -text
+*.glb binary
+*.tif binary
+*.png binary

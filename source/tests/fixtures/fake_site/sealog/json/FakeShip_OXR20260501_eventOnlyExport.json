@@ -1,0 +1,104 @@
+[
+ {
+  "id": "fake0001",
+  "ts": "2026-05-01T03:10:00.000Z",
+  "event_value": "ASNAP",
+  "event_author": "pilot",
+  "event_free_text": "",
+  "event_options": []
+ },
+ {
+  "id": "fake0002",
+  "ts": "2026-05-01T03:40:00.000Z",
+  "event_value": "SAMPLE",
+  "event_author": "pilot",
+  "event_free_text": "Collected coral fragment",
+  "event_options": [
+   {
+    "event_option_name": "sample_id",
+    "event_option_value": "DIVE01_0001_Desmophyllum"
+   },
+   {
+    "event_option_name": "sample_type",
+    "event_option_value": "coral"
+   }
+  ]
+ },
+ {
+  "id": "fake0003",
+  "ts": "2026-05-01T05:00:00.000Z",
+  "event_value": "OBSERVATION",
+  "event_author": "pilot",
+  "event_free_text": "",
+  "event_options": [
+   {
+    "event_option_name": "taxon",
+    "event_option_value": "Antipathes"
+   },
+   {
+    "event_option_name": "event_comment",
+    "event_option_value": "black coral colony"
+   }
+  ]
+ },
+ {
+  "id": "fake0004",
+  "ts": "2026-05-01T05:30:00.000Z",
+  "event_value": "SAMPLE",
+  "event_author": "pilot",
+  "event_free_text": "",
+  "event_options": [
+   {
+    "event_option_name": "sample_id",
+    "event_option_value": "DIVE01_0002_Stylaster"
+   },
+   {
+    "event_option_name": "sample_type",
+    "event_option_value": "coral"
+   }
+  ]
+ },
+ {
+  "id": "fake0005",
+  "ts": "2026-05-01T05:42:00.000Z",
+  "event_value": "FREE_FORM",
+  "event_author": "pilot",
+  "event_free_text": "",
+  "event_options": [
+   {
+    "event_option_name": "event_comment",
+    "event_option_value": "camera zoom test"
+   }
+  ]
+ },
+ {
+  "id": "fake0006",
+  "ts": "2026-05-01T05:55:00.000Z",
+  "event_value": "OBSERVATION",
+  "event_author": "pilot",
+  "event_free_text": "",
+  "event_options": [
+   {
+    "event_option_name": "taxon",
+    "event_option_value": "Chromis"
+   },
+   {
+    "event_option_name": "event_comment",
+    "event_option_value": "school above the reef"
+   }
+  ]
+ },
+ {
+  "id": "fake0007",
+  "ts": "2026-05-01T06:20:00.000Z",
+  "event_value": "SAMPLE",
+  "event_author": "pilot",
+  "event_free_text": "",
+  "event_options": [
+   {
+    "event_option_name": "sample_id",
+    "event_option_value": "DIVE01_0003_Leptoseris"
+   }
+  ]
+ }
+]

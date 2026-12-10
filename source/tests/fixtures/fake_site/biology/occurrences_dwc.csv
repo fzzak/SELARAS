@@ -1,0 +1,4 @@
+occurrenceID,eventDate,decimalLatitude,decimalLongitude,minimumDepthInMeters,maximumDepthInMeters,scientificName,basisOfRecord
+occ-1,2026-05-02,7.497286,135.000000,60.0,60.0,Tridacna,HumanObservation
+occ-2,2026-05-02,7.506332,135.002719,115.0,115.0,Centropyge,HumanObservation
+occ-3,2026-05-02,7.500000,134.980060,300.0,300.0,Chaceon,HumanObservation

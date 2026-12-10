@@ -1,0 +1,189 @@
+{
+ "note": "Synthetic site. Water column identical at every cast; numbers from an independent Python implementation of docs/selaras-v2.md section 2.",
+ "summit": {
+  "lat": 7.5,
+  "lon": 135.0,
+  "depth_m": 60.0,
+  "utm53n": [
+   500000.0,
+   829022.7316112573
+  ]
+ },
+ "grids": {
+  "fine": {
+   "res_m": 50.0,
+   "n": 320,
+   "ul": [
+    492000.0,
+    837022.7316112573
+   ]
+  },
+  "coarse": {
+   "res_m": 200.0,
+   "n": 200,
+   "ul": [
+    480000.0,
+    849022.7316112573
+   ]
+  }
+ },
+ "casts": {
+  "CTD001": {
+   "lat": 7.499999159329135,
+   "lon": 134.97280867030875,
+   "bottom_m": 669,
+   "kind": "cnv"
+  },
+  "CTD002": {
+   "lat": 7.50904492238104,
+   "lon": 135.02719189149408,
+   "bottom_m": 719,
+   "kind": "cnv"
+  },
+  "CTD003": {
+   "lat": 7.463816906453127,
+   "lon": 135.0,
+   "bottom_m": 960,
+   "kind": "cnv"
+  },
+  "RBR001": {
+   "lat": 7.5271370700186155,
+   "lon": 135.01359650898664,
+   "bottom_m": 777,
+   "kind": "rbr"
+  },
+  "XBT001": {
+   "lat": 7.454767782323984,
+   "lon": 134.94562294401925,
+   "bottom_m": 1458,
+   "kind": "edf"
+  }
+ },
+ "thermocline_m": 115.0,
+ "thermocline_upper_m": 100.0,
+ "thermocline_lower_m": 130.0,
+ "D20_m": 112.1,
+ "oxycline_m": 160.0,
+ "o2_min_m": 450.0,
+ "contact": {
+  "depth_m": 115.0,
+  "radius_m": 789.4,
+  "band_radius_m": [
+   671.4,
+   892.9
+  ]
+ },
+ "biology": {
+  "fake0002": {
+   "taxon": "Desmophyllum",
+   "depth_m": 146.9,
+   "position": "below",
+   "distance_m": 16.9,
+   "source": "aux nav"
+  },
+  "fake0003": {
+   "taxon": "Antipathes",
+   "depth_m": 90.6,
+   "position": "above",
+   "distance_m": 9.4,
+   "source": "aux nav"
+  },
+  "fake0004": {
+   "taxon": "Stylaster",
+   "depth_m": 76.3,
+   "position": "above",
+   "distance_m": 23.7,
+   "source": "nav time match"
+  },
+  "fake0006": {
+   "taxon": "Chromis",
+   "depth_m": null,
+   "position": "depth unknown"
+  },
+  "fake0007": {
+   "taxon": "Leptoseris",
+   "depth_m": null,
+   "position": "no position"
+  },
+  "occ-1": {
+   "taxon": "Tridacna",
+   "depth_m": 60.0,
+   "position": "above",
+   "distance_m": 40.0,
+   "source": "occurrence"
+  },
+  "occ-2": {
+   "taxon": "Centropyge",
+   "depth_m": 115.0,
+   "position": "inside",
+   "distance_m": 0.0,
+   "source": "occurrence"
+  },
+  "occ-3": {
+   "taxon": "Chaceon",
+   "depth_m": 300.0,
+   "position": "below",
+   "distance_m": 170.0,
+   "source": "occurrence"
+  }
+ },
+ "utm_reference": [
+  {
+   "lat": 7.5,
+   "lon": 135.0,
+   "zone": 53,
+   "south": false,
+   "E": 500000.0,
+   "N": 829022.7316112573
+  },
+  {
+   "lat": 7.83,
+   "lon": 134.41,
+   "zone": 53,
+   "south": false,
+   "E": 434954.715704969,
+   "N": 865549.7908861431
+  },
+  {
+   "lat": 8.2,
+   "lon": 137.5,
+   "zone": 53,
+   "south": false,
+   "E": 775446.4571310342,
+   "N": 907265.7786210034
+  },
+  {
+   "lat": -33.9,
+   "lon": 151.2,
+   "zone": 56,
+   "south": true,
+   "E": 333568.9410100587,
+   "N": 6247473.336787824
+  },
+  {
+   "lat": 45.0,
+   "lon": -75.0,
+   "zone": 18,
+   "south": false,
+   "E": 500000.0,
+   "N": 4982950.400480594
+  },
+  {
+   "lat": 0.0,
+   "lon": 135.0,
+   "zone": 53,
+   "south": false,
+   "E": 500000.0,
+   "N": 0.0
+  },
+  {
+   "lat": 60.1,
+   "lon": 10.7,
+   "zone": 32,
+   "south": false,
+   "E": 594528.7746444233,
+   "N": 6663763.885629102
+  }
+ ],
+ "utm_reference_note": "E/N from Snyder (1987) forward series; the JS reader uses the Kr\u00fcger series, so agreement < 1 m is a cross-check of two methods. Exact anchors: (0, 135) -> 500000, 0; (45, -75 zone 18) northing = 0.9996 x meridian arc 4,984,944.4 m."
+}
